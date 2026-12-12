@@ -13,7 +13,6 @@ import {
   setTileData,
   createTile,
   getSpecialForMatch,
-  prefersReducedMotion,
   clearDropClasses
 } from './board.js';
 import { updateMovesDisplay, updateScoreDisplay, updateObjectiveCounters, updateTotalScoreDisplay } from './ui.js';
@@ -32,7 +31,7 @@ import {
 import { wireUpCellEvents } from './events.js';
 import { boardEventHandlers } from './boardEventHandlers.js';
 import { autoSaveProgress } from './gameController.js';
-import { announce } from './utils.js';
+import { announce, prefersReducedMotion } from './utils.js';
 import { pauseTimerForModal } from './timer.js';
 
 // These will be injected from script.js

@@ -2,7 +2,7 @@
 import { gameState } from './gameState.js';
 import { LEVELS } from './levels.js';
 import { getHighScore, saveHighScore, saveHighestLevel, saveLevelStart, addLeaderboardEntry } from './storage.js';
-import { announce, formatScore } from './utils.js';
+import { announce, formatScore, prefersReducedMotion } from './utils.js';
 import { reportSaveFailureOnce, clearProgressOrReport } from './saveFailureNotice.js';
 import { stopTimer } from './timer.js';
 import { MOVE_BONUS, TIME_BONUS } from './constants.js';
@@ -91,12 +91,6 @@ function showLeaderboardRank(id, rank) {
 
 const WIN_CELEBRATION_NOTES = ['🎵', '🎶', '🎵', '🎶', '🎼', '🎵', '🎶', '✨'];
 const FINAL_CELEBRATION_NOTES = ['🎵', '🎶', '🎼', '✨', '🎉', '🎵', '🎶', '🎺', '🎻', '🎹', '🎶', '🎵', '✨', '🎉'];
-
-function prefersReducedMotion() {
-    return typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function launchWinCelebration(isFinalLevel) {
     if (typeof document === 'undefined' || !document.body || prefersReducedMotion()) {return;}

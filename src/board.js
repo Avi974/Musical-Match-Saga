@@ -7,6 +7,7 @@ import {
   SPECIAL_TO_CLASS,
   SPECIAL_TO_LABEL
 } from './constants.js';
+import { prefersReducedMotion } from './utils.js';
 
 /**
  * Creates a tile data object.
@@ -361,12 +362,6 @@ export function reshuffleBoard(gameBoard, BOARD_SIZE, SYMBOLS, getSafeSymbolFn, 
   }
 }
 
-
-export function prefersReducedMotion() {
-  return typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 export function clearDropClasses(gameBoard) {
   if (!gameBoard) {return;}
