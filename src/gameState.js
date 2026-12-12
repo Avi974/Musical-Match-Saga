@@ -6,6 +6,7 @@ export const gameState = {
   score: 0,
   totalScore: 0,
   isResolving: false,
+  isTransitioning: false,
   level: 1,
   levelComplete: false,
   timer: 0,
