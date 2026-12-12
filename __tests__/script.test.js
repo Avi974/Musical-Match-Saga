@@ -26,6 +26,8 @@ jest.mock('../src/gameController.js', () => ({
   goHome: jest.fn(),
   restartGameFromBeginning: jest.fn(),
   handleSavedGameChangedElsewhere: jest.fn(),
+  showLeaderboard: jest.fn(),
+  hideLeaderboard: jest.fn(),
   setTimerMode: jest.fn(),
   useThisTab: jest.fn(),
   leaveForOtherTab: jest.fn(),
@@ -160,6 +162,20 @@ describe('script.js entry point', () => {
     expect(isHidden('howToPlayModal')).toBe(false);
     byId('closeHowToPlay').click();
     expect(isHidden('howToPlayModal')).toBe(true);
+  });
+
+  test('Leaderboard button opens its dialog, and close and Escape hide it', () => {
+    byId('leaderboardBtn').click();
+    expect(gc.showLeaderboard).toHaveBeenCalledTimes(1);
+
+    byId('closeLeaderboard').click();
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(1);
+
+    byId('leaderboardModal').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(2);
+
+    byId('leaderboardModal').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(2);
   });
 
   test('restart modal buttons restart the level or hide the modal', () => {

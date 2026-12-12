@@ -119,6 +119,54 @@
   margin: 20px 0 0;
 }
 
+/* =========================
+   LEADERBOARD MODAL
+   ========================= */
+
+#leaderboardModal .modal-content {
+  max-width: 560px;
+  border: 2px solid #cfc4ff;
+  background: linear-gradient(180deg, #ffffff 0%, #f7f4ff 100%);
+}
+
+#leaderboardModal h2 {
+  text-align: center;
+  color: var(--color-primary);
+  margin-bottom: 12px;
+}
+
+#leaderboardModal p {
+  margin-bottom: 16px;
+}
+
+.leaderboard-intro {
+  text-align: center;
+  color: #4b4b63;
+  line-height: 1.6;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #35354d;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 8px 6px;
+  text-align: left;
+  border-bottom: 1px solid #e2dcf7;
+}
+
+.leaderboard-table th {
+  color: var(--color-primary-dark);
+}
+
+.leaderboard-table th:nth-child(2),
+.leaderboard-table td:nth-child(2) {
+  text-align: right;
+}
+
 .result-score {
   margin: 15px 0;
   font-size: 1.3em;
@@ -327,6 +375,14 @@
     min-width: 100px;
     padding-inline: 12px;
   }
+}
+
+/* "3rd best game!" line of the Game Over and Congratulations modals. */
+.leaderboard-rank {
+  margin: 0 0 15px;
+  font-size: 1.15em;
+  font-weight: 700;
+  color: var(--color-primary-dark);
 }
 
 /* "New best score!" line of the Game Over and Congratulations modals.

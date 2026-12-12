@@ -84,7 +84,7 @@ function scanActiveRule(css, selector) {
   return hidden;
 }
 
-const homeButtons = ['#playBtn', '#howToPlayBtn', '#continueBtn', '#restartGameBtn'];
+const homeButtons = ['#playBtn', '#howToPlayBtn', '#leaderboardBtn', '#continueBtn', '#restartGameBtn'];
 const modalMainButtons = [
   '#confirmHomeBtn', '#confirmNextLevelBtn', '#confirmRestartBtn',
   '#gameOverPlayAgainBtn', '#congratsPlayAgainBtn', '#otherTabUseThisBtn',
