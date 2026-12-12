@@ -7,6 +7,7 @@ import { reportSaveFailureOnce, clearProgressOrReport } from './saveFailureNotic
 import { stopTimer } from './timer.js';
 import { MOVE_BONUS, TIME_BONUS } from './constants.js';
 import { updateLivesDisplay, updateScoreDisplay, updateTotalScoreDisplay } from './ui.js';
+import { recordLevelWin, evaluateAchievements } from './achievements.js';
 
 // The Best Score from when the current game started. Best Score is now saved
 // after every level won, so by the end of a game it already holds this run's
@@ -120,6 +121,8 @@ export function handleLevelWin() {
     gameState.timerActive = false;
     stopTimer(gameState);
     const isFinalLevel = gameState.level >= LEVELS.length;
+    recordLevelWin(gameState.level, gameState.movesLeft);
+    evaluateAchievements();
     applyWinBonus();
     // gameState.totalScore is already kept live in sync with each
     // match's score gain (see boardController.js's
@@ -186,6 +189,7 @@ export function handleLevelLose(restartContainer, restartBtn, nextLevelBtn) {
     gameState.levelComplete = true;
     gameState.timerActive = false;
     stopTimer(gameState);
+    evaluateAchievements();
 
     // Decrement lives and update display
     if (Number.isFinite(gameState.lives) && gameState.lives > 0) {

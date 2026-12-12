@@ -33,6 +33,7 @@ import { wireUpCellEvents } from './events.js';
 import { boardEventHandlers } from './boardEventHandlers.js';
 import { autoSaveProgress } from './gameController.js';
 import { announce } from './utils.js';
+import { recordSwap, recordMatchInfo, recordChain, recordClearAll, evaluateAchievements } from './achievements.js';
 import { pauseTimerForModal } from './timer.js';
 
 // These will be injected from script.js
@@ -160,10 +161,13 @@ export async function trySwap(sourceCell, targetCell) {
     if (gameState.levelComplete) {return;}
 
     if (swapResult) {
+      recordSwap();
       const result = await resolveAllMatchesAndDrop(swapResult);
       if (gameState.levelComplete) {return;}
       const { scoreGained, matchedCounts, config } = result;
       updateScoreAndObjectives(scoreGained, matchedCounts, config);
+      recordMatchInfo(matchedCounts);
+      evaluateAchievements();
 
       // Auto-save progress after each valid move
       autoSaveProgress();
@@ -308,6 +312,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
 
   while (pendingSpecialSwap || matches.length > 0) {
     chainCount++;
+    recordChain(chainCount);
     const cellGrid = getCellGrid(gameBoard, BOARD_SIZE);
     const allCells = getAllBoardCells();
     const spawnMap = new Map();
@@ -357,6 +362,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     currentSwapContext = null;
 
     const { cellsToClear, activatedSpecials, bonusOverride } = specialResult;
+    if (activatedSpecials.some((act) => act.special === 'board-clear')) {recordClearAll();}
     let specialBonus = 0;
     if (activatedSpecials.length > 0) {
       if (typeof bonusOverride === 'number') {

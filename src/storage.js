@@ -235,3 +235,35 @@ export function saveTimerMode(mode) {
     return false;
   }
 }
+
+// Achievements are stored separately from the game progress so unlocking
+// badges does not rewrite the game save, and a new game keeps its badges.
+export const ACHIEVEMENTS_STORAGE_KEY = 'musicalMatchSaga.achievements';
+
+function readAchievementsStore() {
+  try {
+    const data = localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+    if (!data) {return [];}
+    const parsed = JSON.parse(data);
+    if (!Array.isArray(parsed)) {return [];}
+    return parsed.filter((id) => typeof id === 'string');
+  } catch (e) {
+    console.error('Error reading achievements from localStorage:', e);
+    return [];
+  }
+}
+
+export function getUnlockedAchievements() {
+  return readAchievementsStore();
+}
+
+export function saveUnlockedAchievements(ids) {
+  if (!Array.isArray(ids)) {return false;}
+  try {
+    localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(ids));
+    return true;
+  } catch (e) {
+    console.error('Error writing achievements to localStorage:', e);
+    return false;
+  }
+}

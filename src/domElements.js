@@ -44,6 +44,12 @@ export const nextLevelHomeBtn = document.getElementById('nextLevelHomeBtn');
 export const howToPlayModal = document.getElementById('howToPlayModal');
 export const closeHowToPlay = document.getElementById('closeHowToPlay');
 
+// Achievements modal
+export const achievementsBtn = document.getElementById('achievementsBtn');
+export const achievementsModal = document.getElementById('achievementsModal');
+export const achievementsList = document.getElementById('achievementsList');
+export const closeAchievementsBtn = document.getElementById('closeAchievementsBtn');
+
 // Game over modal
 export const gameOverModal = document.getElementById('gameOverModal');
 export const gameOverPlayAgainBtn = document.getElementById('gameOverPlayAgainBtn');

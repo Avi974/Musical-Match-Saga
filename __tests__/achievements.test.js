@@ -1,0 +1,144 @@
+// Tests for achievements (issue #83): one test per achievement, each
+// unlocking only once, plus storage and screen rendering.
+
+import {
+  ACHIEVEMENTS,
+  recordSwap,
+  recordMatchInfo,
+  recordChain,
+  recordClearAll,
+  recordKeepGoing,
+  recordLevelWin,
+  evaluateAchievements,
+  isAchievementUnlocked,
+  getUnlockedAchievementIds,
+  resetAchievementsProgress,
+  renderAchievementsScreen
+} from '../src/achievements.js';
+import { getUnlockedAchievements, saveUnlockedAchievements } from '../src/storage.js';
+import { LEVELS } from '../src/levels.js';
+
+beforeEach(() => {
+  localStorage.clear();
+  resetAchievementsProgress();
+});
+
+test('the list has at least eight achievements, each with id, name, description and check', () => {
+  expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(8);
+  for (const achievement of ACHIEVEMENTS) {
+    expect(typeof achievement.id).toBe('string');
+    expect(typeof achievement.name).toBe('string');
+    expect(typeof achievement.description).toBe('string');
+    expect(typeof achievement.check).toBe('function');
+  }
+  const ids = ACHIEVEMENTS.map((a) => a.id);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+test('storage saves and reads unlocked achievement ids separately from game progress', () => {
+  expect(getUnlockedAchievements()).toEqual([]);
+  expect(saveUnlockedAchievements(['first-move', 'first-match'])).toBe(true);
+  expect(getUnlockedAchievements()).toEqual(['first-move', 'first-match']);
+  expect(JSON.parse(localStorage.getItem('musicalMatchSaga.achievements'))).toEqual(['first-move', 'first-match']);
+  expect(JSON.parse(localStorage.getItem('musicalMatchSaga'))).toBe(null);
+});
+
+test('first-move unlocks only once', () => {
+  recordSwap();
+  expect(evaluateAchievements()).toEqual(['first-move']);
+  expect(isAchievementUnlocked('first-move')).toBe(true);
+  // A small toast is shown without interrupting play.
+  const toast = document.querySelector('.achievement-toast');
+  expect(toast).not.toBeNull();
+  expect(toast.textContent).toContain('First Move');
+  expect(evaluateAchievements()).toEqual([]);
+  expect(getUnlockedAchievementIds()).toEqual(['first-move']);
+});
+
+test('first-match unlocks only once', () => {
+  recordMatchInfo({ violin: 2 });
+  expect(evaluateAchievements()).toEqual(['first-match']);
+  expect(isAchievementUnlocked('first-match')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('first-five-match unlocks only once', () => {
+  recordMatchInfo({ violin: 5 });
+  const newlyFive = evaluateAchievements();
+  expect(newlyFive).toContain('first-five-match');
+  expect(isAchievementUnlocked('first-five-match')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('four-step-chain unlocks only once', () => {
+  recordChain(4);
+  expect(evaluateAchievements()).toEqual(['four-step-chain']);
+  expect(isAchievementUnlocked('four-step-chain')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('first-keep-going unlocks only once', () => {
+  recordKeepGoing();
+  expect(evaluateAchievements()).toEqual(['first-keep-going']);
+  expect(isAchievementUnlocked('first-keep-going')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('win-a-level unlocks only once', () => {
+  recordLevelWin(1, 10);
+  const newlyWin = evaluateAchievements();
+  expect(newlyWin).toContain('win-a-level');
+  expect(isAchievementUnlocked('win-a-level')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('finish-with-5-moves unlocks only once', () => {
+  recordLevelWin(1, 5);
+  const newly = evaluateAchievements();
+  expect(newly).toContain('finish-with-5-moves');
+  expect(isAchievementUnlocked('finish-with-5-moves')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('complete-all-levels unlocks only once', () => {
+  recordLevelWin(LEVELS.length, 3);
+  const newlyAll = evaluateAchievements();
+  expect(newlyAll).toContain('complete-all-levels');
+  expect(isAchievementUnlocked('complete-all-levels')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('clear-all unlocks only once', () => {
+  recordClearAll();
+  expect(evaluateAchievements()).toEqual(['clear-all']);
+  expect(isAchievementUnlocked('clear-all')).toBe(true);
+  expect(evaluateAchievements()).toEqual([]);
+});
+
+test('achievements screen shows locked and unlocked badges with descriptions', () => {
+  recordSwap();
+  recordMatchInfo({ violin: 2 });
+  recordChain(4);
+  recordClearAll();
+  recordKeepGoing();
+  recordLevelWin(1, 5);
+  recordLevelWin(LEVELS.length, 3);
+  const newly = evaluateAchievements();
+  expect(newly.length).toBeGreaterThan(0);
+
+  document.body.innerHTML = '<ul id="achievementsList" role="list"></ul>';
+  renderAchievementsScreen();
+  const items = document.getElementById('achievementsList').children;
+  expect(items.length).toBe(ACHIEVEMENTS.length);
+  for (const item of items) {
+    const id = item.dataset.id;
+    const achievement = ACHIEVEMENTS.find((a) => a.id === id);
+    expect(item.textContent).toContain(achievement.name);
+    expect(item.textContent).toContain(achievement.description);
+    if (isAchievementUnlocked(id)) {
+      expect(item.classList.contains('achievement-unlocked')).toBe(true);
+    } else {
+      expect(item.classList.contains('achievement-locked')).toBe(true);
+    }
+  }
+});
