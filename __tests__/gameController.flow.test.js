@@ -583,6 +583,50 @@ describe('gameController flow', () => {
     }
   });
 
+  // Keep Going after the timer setting changed since a No timer save (#525):
+  // the player chooses it, the way src/script.js handles the click.
+  const chooseKeepGoing = () => {
+    gameState.movesLeft += 5;
+    gameState.keepGoingUsed = true;
+    const wasRunning = gameState.modalWasRunning;
+    gameState.modalWasRunning = false;
+    const restart = jest.fn();
+    timerMock.resumeTimerAfterModal(gameState, wasRunning, restart);
+    return restart;
+  };
+
+  test.each(['normal', 'extra'])('Keep Going on a No timer save continued with timer %s gives the level its full time', timerMode => {
+    gameState.timerMode = timerMode;
+    storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, timer: 0 });
+
+    continueGame();
+
+    const fullTime = mockLevels[1].timer * TIMER_MODES[timerMode].factor;
+    expect(gameState.timer).toBe(fullTime);
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${fullTime}s`);
+
+    const restart = chooseKeepGoing();
+    // The countdown restarts from the full time, not from 0s, so the level is
+    // not lost on its first tick.
+    expect(restart).toHaveBeenCalled();
+    expect(gameState.timerActive).toBe(true);
+    expect(gameState.timer).toBe(fullTime);
+    expect(gameState.movesLeft).toBe(5);
+    expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
+  });
+
+  test('Keep Going on a Normal save with time left keeps the saved time', () => {
+    gameState.timerMode = 'normal';
+    storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, timer: 20 });
+
+    continueGame();
+    expect(gameState.timer).toBe(20);
+
+    chooseKeepGoing();
+    expect(gameState.timer).toBe(20);
+    expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
+  });
+
   test.each([
     ['the wrong size', [['🎻', '🎹'], ['🎷', '🎺']]],
     ['an unknown symbol', (() => { const b = validBoard(); b[3][3] = 'X'; return b; })()],
