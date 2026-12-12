@@ -7,6 +7,10 @@ export const STORAGE_KEY = 'musicalMatchSaga';
 // Kept apart from the game save so it survives a new game and doesn't
 // trigger the "changed in another tab" warning.
 const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
+// The leaderboard is also kept apart from the game save, so starting a new
+// game or a damaged save cannot wipe it. It holds only finished games.
+export const LEADERBOARD_KEY = 'musicalMatchSaga.leaderboard';
+export const LEADERBOARD_LIMIT = 10;
 
 export function readStore() {
   try {
@@ -93,7 +97,12 @@ export function saveGameProgress(gameState, boardState) {
   const keepGoingUsed = typeof callerKeepGoing === 'boolean' ? callerKeepGoing : existingKeepGoing;
   // The best-score baseline belongs to the game, not the level, so keep it
   // across the mid-level autosaves that rebuild this object from scratch.
-  const bestScoreAtStart = parsed.savedProgress?.bestScoreAtStart;
+  // saveLevelStart() may pass a new baseline for this save; that wins over
+  // the stored one, so the level start and the baseline land in this one
+  // write instead of a second, separate save.
+  const bestScoreAtStart = gameState.bestScoreAtStart !== undefined
+    ? gameState.bestScoreAtStart
+    : parsed.savedProgress?.bestScoreAtStart;
 
   parsed.savedProgress = {
     level: gameState.level,
@@ -121,13 +130,32 @@ export function saveGameProgress(gameState, boardState) {
 }
 
 // An empty board tells Continue to generate a fresh board for this level.
-export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUsed = false) {
+// The best-score baseline is written in the same save (see
+// saveGameProgress()), so the level start and the baseline cannot be saved
+// separately. Callers pass it in an options object:
+// saveLevelStart(level, lives, totalScore, timerMode,
+//   { keepGoingUsed, bestScoreAtStart }).
+// The trailing positional form (keepGoingUsed, bestScoreAtStart) is also
+// accepted. When no baseline is given, saveGameProgress() keeps the one
+// already stored, as it does for mid-level autosaves.
+export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUsedOrOptions = false, bestScoreAtStartArg) {
+  let keepGoingUsed = keepGoingUsedOrOptions;
+  let bestScoreAtStart = bestScoreAtStartArg;
+  if (keepGoingUsedOrOptions !== null && typeof keepGoingUsedOrOptions === 'object') {
+    keepGoingUsed = keepGoingUsedOrOptions.keepGoingUsed;
+    if (bestScoreAtStart === undefined) {
+      bestScoreAtStart = keepGoingUsedOrOptions.bestScoreAtStart;
+    }
+  } else if (bestScoreAtStart !== null && typeof bestScoreAtStart === 'object') {
+    bestScoreAtStart = bestScoreAtStart.bestScoreAtStart;
+  }
   const config = LEVELS[level - 1];
   const progress = {
     level, lives, score: 0, totalScore,
     movesLeft: config.moves,
     timer: config.timer * (TIMER_MODES[timerMode] || TIMER_MODES.normal).factor,
-    keepGoingUsed: keepGoingUsed === true
+    keepGoingUsed: keepGoingUsed === true,
+    ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {})
   };
   config.objectives.forEach(({ label, count }) => {
     progress[label + 'Left'] = count;
@@ -137,16 +165,6 @@ export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUse
 
 export function loadGameProgress() {
   return readStore().savedProgress || null;
-}
-
-// Persists the best-score baseline of the game in progress. The save object
-// itself is rebuilt by saveGameProgress(), so this writes the field into the
-// current savedProgress without touching the rest of it.
-export function saveBestScoreAtStart(value) {
-  const parsed = readStore();
-  if (!parsed.savedProgress) {return false;}
-  parsed.savedProgress.bestScoreAtStart = value;
-  return writeStore(parsed);
 }
 
 export function clearGameProgress() {
@@ -233,5 +251,54 @@ export function saveTimerMode(mode) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// A usable leaderboard entry has a whole-number score of 0 or more, a level
+// from 1 to the last level, a timestamp, and a known timer mode. Anything
+// else is skipped when reading, rather than failing the whole list. Like
+// cleanHighScore(), only the checked fields are kept.
+function cleanLeaderboardEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {return null;}
+  if (!Number.isInteger(entry.score) || entry.score < 0) {return null;}
+  if (!isWholeNumberInRange(entry.level, 1, LEVELS.length)) {return null;}
+  if (!isNumberAtLeastZero(entry.date)) {return null;}
+  if (!Object.prototype.hasOwnProperty.call(TIMER_MODES, entry.timerMode)) {return null;}
+  return { score: entry.score, level: entry.level, date: entry.date, timerMode: entry.timerMode };
+}
+
+// Highest score first; for equal scores the most recent game comes first.
+function sortLeaderboardEntries(entries) {
+  return entries.sort((a, b) => (b.score - a.score) || (b.date - a.date));
+}
+
+export function getLeaderboard() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+    if (!Array.isArray(parsed)) {return [];}
+    return sortLeaderboardEntries(
+      parsed.map(cleanLeaderboardEntry).filter((entry) => entry !== null)
+    ).slice(0, LEADERBOARD_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+// Adds one finished game and keeps only the top LEADERBOARD_LIMIT entries.
+// rank is the 1-based place in the kept list, or null when the entry did not
+// make the top 10, was invalid, or could not be saved.
+export function addLeaderboardEntry(entry) {
+  const cleaned = cleanLeaderboardEntry(entry);
+  if (!cleaned) {return { rank: null, saved: true };}
+
+  const entries = sortLeaderboardEntries([...getLeaderboard(), cleaned]);
+  const trimmed = entries.slice(0, LEADERBOARD_LIMIT);
+  const index = trimmed.indexOf(cleaned);
+
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed));
+    return { rank: index >= 0 ? index + 1 : null, saved: true };
+  } catch {
+    return { rank: null, saved: false };
   }
 }

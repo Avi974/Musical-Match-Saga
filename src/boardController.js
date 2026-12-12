@@ -144,7 +144,7 @@ function collectSpecialClears(initialCells, initialQueue, cellGrid, allCells, pr
  * @param {HTMLElement} targetCell
  */
 export async function trySwap(sourceCell, targetCell) {
-  if (gameState.isResolving || gameState.levelComplete || !gameState.timerActive || gameState.movesLeft <= 0) {return;}
+  if (gameState.isTransitioning || gameState.isResolving || gameState.levelComplete || !gameState.timerActive || gameState.movesLeft <= 0) {return;}
   gameState.isResolving = true;
 
   try {

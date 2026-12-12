@@ -68,6 +68,7 @@
 }
 
 .container.game-active {
+  animation: none;
   border: none;
   display: flex;
   flex-direction: column;
@@ -739,5 +740,35 @@ body:has(.container.game-active) .site-footer {
   #gameBoard {
     width: min(90vw, 100cqmin, var(--board-max-width));
     height: min(90vw, 100cqmin, var(--board-max-width));
+  }
+}
+
+/* Screen and level transitions */
+#game-board-container.game-entering,
+#gameBoard.level-entering {
+  animation: levelScreenFade 300ms ease-out both;
+  pointer-events: none;
+}
+
+#gameBoard.level-entering .cell {
+  animation: levelTileArrival 180ms ease-out both;
+  animation-delay: var(--level-tile-delay, 0ms);
+}
+
+@keyframes levelScreenFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes levelTileArrival {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #game-board-container.game-entering,
+  #gameBoard.level-entering,
+  #gameBoard.level-entering .cell {
+    animation: none;
   }
 }
