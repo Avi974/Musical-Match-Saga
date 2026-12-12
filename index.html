@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="styles/home.css">
     <link rel="stylesheet" href="styles/game.css">
     <link rel="stylesheet" href="styles/modals.css">
+    <link rel="modulepreload" href="src/achievements.js">
     <link rel="modulepreload" href="src/board.js">
     <link rel="modulepreload" href="src/boardController.js">
     <link rel="modulepreload" href="src/boardEventHandlers.js">
@@ -110,6 +111,7 @@
                     <span id="continueDetail" class="continue-detail"></span>
                 </button>
                 <button id="howToPlayBtn"><span class="menu-icon" aria-hidden="true">ℹ️</span>How to Play</button>
+                <button id="achievementsBtn">Achievements</button>
                 <button id="leaderboardBtn"><span class="menu-icon" aria-hidden="true">🏆</span>Leaderboard</button>
                 <button id="restartGameBtn" class="hidden"><span class="menu-icon" aria-hidden="true">🔄</span>Restart Game</button>
             </div>
@@ -237,6 +239,16 @@
             </div>
         </div>
 
+        <!-- ACHIEVEMENTS MODAL -->
+        <div id="achievementsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="achievementsTitle">
+            <div class="modal-content">
+                <h2 id="achievementsTitle">Achievements</h2>
+                <p id="achievementsDescription">Badges for special plays.</p>
+                <ul id="achievementsList" role="list"></ul>
+                <button id="closeAchievementsBtn" class="close" aria-label="Close">&times;</button>
+            </div>
+        </div>
+
         <!-- LEADERBOARD MODAL -->
         <div id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
             <div class="modal-content leaderboard-content">
@@ -306,6 +318,7 @@
         <p class="site-footer-credit">© 2026 Musical Match Saga · MIT Licence</p>
     </footer>
     <div id="saveFailedNotice" class="save-failed-notice hidden" aria-hidden="true">Couldn't save your progress. Your browser may be blocking storage.</div>
+    <div id="achievementToasts" class="achievement-toasts" aria-live="polite"></div>
     <div id="sr-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
     <script type="module" src="src/script.js"></script>
 </body>

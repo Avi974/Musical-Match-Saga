@@ -254,6 +254,23 @@ export function saveTimerMode(mode) {
   }
 }
 
+// Achievements are stored separately from the game progress so unlocking
+// badges does not rewrite the game save, and a new game keeps its badges.
+export const ACHIEVEMENTS_STORAGE_KEY = 'musicalMatchSaga.achievements';
+
+function readAchievementsStore() {
+  try {
+    const data = localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+    if (!data) {return [];}
+    const parsed = JSON.parse(data);
+    if (!Array.isArray(parsed)) {return [];}
+    return parsed.filter((id) => typeof id === 'string');
+  } catch (e) {
+    console.error('Error reading achievements from localStorage:', e);
+    return [];
+  }
+}
+
 // A usable leaderboard entry has a whole-number score of 0 or more, a level
 // from 1 to the last level, a timestamp, and a known timer mode. Anything
 // else is skipped when reading, rather than failing the whole list. Like
@@ -281,6 +298,21 @@ export function getLeaderboard() {
     ).slice(0, LEADERBOARD_LIMIT);
   } catch {
     return [];
+  }
+}
+
+export function getUnlockedAchievements() {
+  return readAchievementsStore();
+}
+
+export function saveUnlockedAchievements(ids) {
+  if (!Array.isArray(ids)) {return false;}
+  try {
+    localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(ids));
+    return true;
+  } catch (e) {
+    console.error('Error writing achievements to localStorage:', e);
+    return false;
   }
 }
 

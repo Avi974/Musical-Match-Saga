@@ -25,6 +25,7 @@ import {
   autoSaveProgress
 } from './gameController.js';
 import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress } from './storage.js';
+import { recordKeepGoing, evaluateAchievements, renderAchievementsScreen } from './achievements.js';
 
 
 /* -----------------------------------
@@ -163,6 +164,19 @@ function bindEvents() {
     });
   }
 
+  // Achievements screen events
+  if (dom.achievementsBtn) {
+    dom.achievementsBtn.addEventListener('click', () => {
+      showElement(dom.achievementsModal);
+      renderAchievementsScreen(dom.achievementsList);
+    });
+  }
+  if (dom.closeAchievementsBtn) {
+    dom.closeAchievementsBtn.addEventListener('click', () => {
+      hideElement(dom.achievementsModal);
+    });
+  }
+
   // Leaderboard modal events: opening focuses its close button and closing
   // returns focus to this button (see gameController.js).
   if (dom.leaderboardBtn) {
@@ -219,6 +233,8 @@ if (dom.keepGoingKeepBtn) {
   dom.keepGoingKeepBtn.addEventListener('click', async () => {
     gameState.movesLeft = Math.max(0, gameState.movesLeft + 5);
     gameState.keepGoingUsed = true;
+    recordKeepGoing();
+    evaluateAchievements();
     updateMovesDisplay(dom.movesDisplay, gameState.movesLeft);
     autoSaveProgress();
     const wasRunning = gameState.modalWasRunning;
@@ -258,6 +274,11 @@ function init() {
   });
 
   bindEvents();
+
+  // Show the achievements badges (locked and unlocked) from the home screen.
+  if (dom.achievementsList) {
+    renderAchievementsScreen(dom.achievementsList);
+  }
 
   // Timer setting (separate from the saved game)
   setTimerMode(getTimerMode());
