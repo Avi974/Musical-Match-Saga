@@ -14,3 +14,15 @@ test.each(pages)('%s declares a Content Security Policy in its head', (page) => 
 
   expect(policy?.getAttribute('content').trim()).toBeTruthy();
 });
+test.each(pages)('%s loads base.css with the game-page class', (page) => {
+  const html = fs.readFileSync(path.join(root, page), 'utf8');
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  const loadsBaseCss = doc.querySelector(
+    'link[rel="stylesheet"][href*="styles/base.css"]'
+  );
+
+  if (loadsBaseCss) {
+    expect(doc.documentElement.classList.contains('game-page')).toBe(true);
+  }
+});
