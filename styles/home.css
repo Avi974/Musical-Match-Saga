@@ -17,7 +17,7 @@
 .container {
   display: flex;
   flex-direction: column;
-  animation: fadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
  
 @keyframes fadeIn {
@@ -651,4 +651,10 @@ h1 {
   padding: 12px 16px;
   min-height: 44px;
   border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .container {
+    animation: none;
+  }
 }

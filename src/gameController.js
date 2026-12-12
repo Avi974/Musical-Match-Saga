@@ -33,6 +33,70 @@ import * as dom from './domElements.js';
    UI STATE
 ----------------------------------- */
 
+// Keep the countdown and board input separate from the visual transition.
+// A fallback also handles animations that are interrupted or never fire.
+let cancelTransition = null;
+
+function cancelLevelTransition() {
+  cancelTransition?.();
+}
+
+function playLevelTransition(transition, onReady) {
+  cancelLevelTransition();
+  const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const element = transition === 'screen' ? dom.gameBoardContainer : dom.gameBoard;
+  if (!transition || !motion || motion.matches || !element) {
+    onReady();
+    return;
+  }
+
+  const className = transition === 'screen' ? 'game-entering' : 'level-entering';
+  const cells = transition === 'level' ? Array.from(element.querySelectorAll('.cell')) : [];
+  cells.forEach((cell, index) => {
+    cell.style.setProperty('--level-tile-delay', `${Math.floor(index / BOARD_SIZE) * 20}ms`);
+  });
+
+  gameState.isTransitioning = true;
+  const fallback = window.setTimeout(finish, 350);
+
+  function cleanup() {
+    window.clearTimeout(fallback);
+    element.removeEventListener('animationend', onAnimationEnd);
+    motion.removeEventListener?.('change', onMotionChange);
+    element.classList.remove(className);
+    cells.forEach(cell => cell.style.removeProperty('--level-tile-delay'));
+    gameState.isTransitioning = false;
+    cancelTransition = null;
+  }
+
+  function finish() {
+    if (cancelTransition !== cleanup) {return;}
+    cleanup();
+    onReady();
+  }
+
+  function onAnimationEnd(event) {
+    if (event.target === element && event.animationName === 'levelScreenFade') {finish();}
+  }
+
+  function onMotionChange(event) {
+    if (event.matches) {finish();}
+  }
+
+  cancelTransition = cleanup;
+  element.addEventListener('animationend', onAnimationEnd);
+  motion.addEventListener?.('change', onMotionChange);
+  element.classList.add(className);
+}
+
+function startCountdownWhenReady() {
+  if (!gameState.timerActive || gameState.levelComplete || gameState.timerMode === 'off') {return;}
+  // Visibility can pause a level even before its countdown interval exists.
+  const wasPaused = gameState.timerPaused;
+  restartTimerForLevel();
+  gameState.timerPaused = wasPaused;
+}
+
 // Hiding a screen drops focus on <body>, so move it onto the new screen.
 // preventScroll keeps the page from jumping.
 function focusOn(element) {
@@ -56,6 +120,8 @@ function focusLevelScreen() {
 // moveFocus is false when the menu is only being refreshed (page load, or a
 // change from another tab) and the player has not left anything behind.
 export function showMenu({ moveFocus = true } = {}) {
+  if (gameState.isTransitioning) {gameState.timerActive = false;}
+  cancelLevelTransition();
   dom.container?.classList.remove('game-active');
   dom.heading?.classList.remove('sr-only');
   showMenuPage(
@@ -299,7 +365,7 @@ export function useThisTab() {
 // "Keep this game" resumes the tab and when a modal that had paused the
 // timer closes after the interval was cleared.
 export function restartTimerForLevel() {
-  if (gameState.timerMode === 'off') {return;}
+  if (gameState.timerMode === 'off' || gameState.isTransitioning) {return;}
   startTimer(
     gameState,
     dom.timerDisplay,
@@ -421,6 +487,7 @@ function setupBoardEvents() {
 ----------------------------------- */
 
 export function startGame() {
+  if (gameState.isTransitioning) {return false;}
   hideGameOver();
 
   resetGame();
@@ -432,7 +499,7 @@ export function startGame() {
   // A fresh game starts a new level, so the one-use-per-level Keep Going
   // offer is available again on level 1.
   gameState.keepGoingUsed = false;
-  startLevel(1);
+  startLevel(1, 'screen');
   focusLevelScreen();
   return cleared;
 }
@@ -443,6 +510,7 @@ export function restartGameFromBeginning() {
 }
 
 export function continueGame() {
+  if (gameState.isTransitioning) {return;}
   // A reopened Keep Going dialog owns the focus, so skip the level screen.
   if (continueSavedGame()) {return;}
   focusLevelScreen();
@@ -471,6 +539,9 @@ function continueSavedGame() {
   const boardState = isValidBoardState(savedProgress.boardState) ? savedProgress.boardState : null;
 
   // Restore game state
+  stopTimer(gameState);
+  gameState.timerPaused = false;
+  gameState.modalTimerPaused = false;
   gameState.level = savedProgress.level;
   gameState.lives = savedProgress.lives;
   gameState.score = savedProgress.score;
@@ -500,7 +571,7 @@ function continueSavedGame() {
   // but only if the keep-going offer was already handled (keepGoingUsed).
   if (savedProgress.movesLeft === 0 && savedProgress.keepGoingUsed) {
     gameState.totalScore = Math.max(0, savedProgress.totalScore - savedProgress.score);
-    startLevel(savedProgress.level);
+    startLevel(savedProgress.level, 'screen');
     if (!saveLevelStart(gameState.level, gameState.lives, gameState.totalScore, gameState.timerMode, gameState.keepGoingUsed)) {reportSaveFailureOnce();}
     return;
   }
@@ -541,6 +612,7 @@ function continueSavedGame() {
     // No timer: the level is only lost by running out of moves
     gameState.timer = 0;
     gameState.timerActive = true;
+    playLevelTransition('screen', startCountdownWhenReady);
     return;
   }
   if (config.timer && gameState.timer <= 0) {
@@ -550,11 +622,7 @@ function continueSavedGame() {
   updateTimerDisplay(dom.timerDisplay, gameState.timer);
   if (config.timer && gameState.timer > 0) {
     gameState.timerActive = true;
-    startTimer(
-      gameState,
-      dom.timerDisplay,
-      () => handleLevelLose(dom.restartLevelModal, dom.confirmRestartBtn, dom.confirmNextLevelBtn)
-    );
+    playLevelTransition('screen', startCountdownWhenReady);
   }
 }
 
@@ -612,7 +680,7 @@ function restoreBoardState(boardState) {
   );
 }
 
-export function startLevel(levelNumber) {
+export function startLevel(levelNumber, transition = null) {
   const config = getLevelConfig(levelNumber);
 
   if (!config) {
@@ -620,6 +688,10 @@ export function startLevel(levelNumber) {
     return;
   }
 
+  cancelLevelTransition();
+  stopTimer(gameState);
+  gameState.timerPaused = false;
+  gameState.modalTimerPaused = false;
   setSelectedCell(null);
   gameState.level = levelNumber;
   resetGameState(config);
@@ -628,17 +700,11 @@ export function startLevel(levelNumber) {
   generateBoard();
 
   if (gameState.timerMode === 'off') {
-    // No timer: hide it and don't start it
-    stopTimer(gameState);
     hideElement(dom.timerDisplay);
-    return;
+  } else {
+    showElement(dom.timerDisplay);
   }
-  showElement(dom.timerDisplay);
-  startTimer(
-    gameState,
-    dom.timerDisplay,
-    () => handleLevelLose(dom.restartLevelModal, dom.confirmRestartBtn, dom.confirmNextLevelBtn)
-  );
+  playLevelTransition(transition, startCountdownWhenReady);
 }
 
 function renderLevel(config) {
@@ -672,11 +738,12 @@ export function nextLevel() {
   // The final level never reaches this function: handleLevelWin() shows
   // the congratulations modal instead of the Level Complete modal, and it
   // owns the end-of-game logic (high score, clearing progress).
-  if (gameState.level >= LEVELS.length) {return;}
+  if (gameState.isTransitioning || gameState.level >= LEVELS.length) {return;}
   
   // A new level gets its own Keep Going offer, even if the level just
   // completed used it.
   gameState.keepGoingUsed = false;
-  startLevel(gameState.level + 1);
+  startLevel(gameState.level + 1, 'level');
   hideElement(dom.nextLevelModal);
+  focusLevelScreen();
 }
