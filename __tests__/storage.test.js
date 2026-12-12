@@ -8,6 +8,7 @@ import {
   getHighestLevel,
   saveHighestLevel,
   saveGameProgress,
+  saveLevelStart,
   loadGameProgress,
   clearGameProgress,
   canSave,
@@ -177,6 +178,67 @@ describe('storage.js', () => {
     expect(loaded.boardState).toEqual(boardState);
     // movesLeft is excluded from objectives despite ending in "Left".
     expect(loaded.objectives).toEqual({ violinLeft: 2, pianoLeft: 0 });
+  });
+
+  test('saveLevelStart writes the best-score baseline it is given, in the same save', () => {
+    expect(saveLevelStart(2, 3, 500, 'normal', { bestScoreAtStart: 900 })).toBe(true);
+
+    const loaded = loadGameProgress();
+    expect(loaded.level).toBe(2);
+    expect(loaded.lives).toBe(3);
+    expect(loaded.totalScore).toBe(500);
+    expect(loaded.keepGoingUsed).toBe(false);
+    expect(loaded.bestScoreAtStart).toBe(900);
+    expect(loaded.boardState).toEqual([]);
+  });
+
+  test('saveLevelStart writes the level start and the baseline in a single storage write', () => {
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
+
+    expect(saveLevelStart(1, 3, 100, 'normal', { keepGoingUsed: true, bestScoreAtStart: 42 })).toBe(true);
+
+    const writes = setItemSpy.mock.calls.filter(([key]) => key === 'musicalMatchSaga');
+    expect(writes).toHaveLength(1);
+    const saved = JSON.parse(writes[0][1]);
+    expect(saved.savedProgress.keepGoingUsed).toBe(true);
+    expect(saved.savedProgress.bestScoreAtStart).toBe(42);
+    setItemSpy.mockRestore();
+  });
+
+  test('saveLevelStart also writes the baseline given as a trailing positional argument', () => {
+    expect(saveLevelStart(1, 2, 200, 'normal', true, 700)).toBe(true);
+
+    const loaded = loadGameProgress();
+    expect(loaded.keepGoingUsed).toBe(true);
+    expect(loaded.bestScoreAtStart).toBe(700);
+  });
+
+  test('saveLevelStart without a baseline leaves the field absent on a fresh save', () => {
+    expect(saveLevelStart(1, 3, 0, 'normal')).toBe(true);
+
+    expect(loadGameProgress()).not.toHaveProperty('bestScoreAtStart');
+  });
+
+  test('saveLevelStart without a baseline keeps the baseline already stored', () => {
+    saveLevelStart(1, 3, 100, 'normal', { bestScoreAtStart: 900 });
+
+    // The zero-move repair in continueSavedGame() re-saves the level start;
+    // that path passes the saved baseline explicitly, and a caller that
+    // gives none must not drop the game's baseline either.
+    saveLevelStart(1, 2, 100, 'normal', { keepGoingUsed: true });
+
+    expect(loadGameProgress().bestScoreAtStart).toBe(900);
+  });
+
+  test('saveGameProgress with an explicit baseline replaces the stored one', () => {
+    saveLevelStart(1, 3, 100, 'normal', { bestScoreAtStart: 900 });
+
+    saveGameProgress(
+      { level: 2, lives: 3, score: 0, totalScore: 100, movesLeft: 10, timer: 30, bestScoreAtStart: 300 },
+      []
+    );
+
+    expect(loadGameProgress().bestScoreAtStart).toBe(300);
   });
 
   test('clearGameProgress removes savedProgress but preserves high score and highest level', () => {

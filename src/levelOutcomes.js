@@ -1,7 +1,7 @@
 // levelOutcomes.js - Handles win/lose outcomes for levels
 import { gameState } from './gameState.js';
 import { LEVELS } from './levels.js';
-import { getHighScore, saveHighScore, saveHighestLevel, saveLevelStart, saveBestScoreAtStart } from './storage.js';
+import { getHighScore, saveHighScore, saveHighestLevel, saveLevelStart } from './storage.js';
 import { announce, formatScore } from './utils.js';
 import { reportSaveFailureOnce, clearProgressOrReport } from './saveFailureNotice.js';
 import { stopTimer } from './timer.js';
@@ -158,8 +158,7 @@ export function handleLevelWin() {
     // Save before showing the modal, so leaving now resumes the next level.
     // Keep the live state on the completed level until Next Level is pressed.
     if (!saveHighestLevel(gameState.level).saved) {reportSaveFailureOnce();}
-    if (!saveLevelStart(gameState.level + 1, gameState.lives, gameState.totalScore, gameState.timerMode)) {reportSaveFailureOnce();}
-    saveBestScoreAtStart(bestScoreAtStart);
+    if (!saveLevelStart(gameState.level + 1, gameState.lives, gameState.totalScore, gameState.timerMode, { bestScoreAtStart })) {reportSaveFailureOnce();}
     // Remember what the result dialog saved, so useThisTab() can re-apply it;
     // autoSaveProgress() does nothing once levelComplete is true.
     gameState.levelEndSave = { level: gameState.level + 1, lives: gameState.lives, totalScore: gameState.totalScore, keepGoingUsed: false, bestScoreAtStart };
@@ -242,8 +241,7 @@ export function handleLevelLose(restartContainer, restartBtn, nextLevelBtn) {
     const totalEl = document.getElementById('totalScoreDisplay');
     if (scoreEl) {updateScoreDisplay(scoreEl, gameState.score);}
     if (totalEl) {updateTotalScoreDisplay(totalEl, gameState.totalScore);}
-    if (!saveLevelStart(gameState.level, gameState.lives, gameState.totalScore, gameState.timerMode, gameState.keepGoingUsed)) {reportSaveFailureOnce();}
-    saveBestScoreAtStart(bestScoreAtStart);
+    if (!saveLevelStart(gameState.level, gameState.lives, gameState.totalScore, gameState.timerMode, { keepGoingUsed: gameState.keepGoingUsed, bestScoreAtStart })) {reportSaveFailureOnce();}
     // Remember what the result dialog saved, so useThisTab() can re-apply it;
     // autoSaveProgress() does nothing once levelComplete is true.
     gameState.levelEndSave = { level: gameState.level, lives: gameState.lives, totalScore: gameState.totalScore, keepGoingUsed: gameState.keepGoingUsed === true, bestScoreAtStart };
