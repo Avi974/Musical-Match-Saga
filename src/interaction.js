@@ -29,7 +29,7 @@ function getSwipeTargetIndex(sourceIndex, deltaX, deltaY, BOARD_SIZE, allCellsLe
  * Handles drag start event for a cell.
  */
 export function handleDragStart(event, gameState, setDraggedCell) {
-    if (gameState.isResolving) { event.preventDefault(); return; }
+    if (gameState.isTransitioning || gameState.isResolving) { event.preventDefault(); return; }
     if (!event.target.classList.contains('cell')) {return;}
     setDraggedCell(event.target);
     // Firefox only starts a drag when data is set in dragstart
@@ -44,7 +44,7 @@ export function handleDragStart(event, gameState, setDraggedCell) {
  */
 export async function handleDrop(event, gameState, draggedCell, setDraggedCell, areAdjacent, trySwap) {
     event.preventDefault();
-    if (gameState.isResolving || !draggedCell) {return;}
+    if (gameState.isTransitioning || gameState.isResolving || !draggedCell) {return;}
     const targetCell = event.target;
     if (targetCell.classList.contains('cell') && areAdjacent(draggedCell, targetCell)) {
         await trySwap(draggedCell, targetCell);
@@ -56,7 +56,7 @@ export async function handleDrop(event, gameState, draggedCell, setDraggedCell, 
  * Handles touch start event for a cell.
  */
 export function handleTouchStart(event, gameState, setTouchStartCell, setTouchStartX, setTouchStartY) {
-    if (gameState.isResolving) {return;}
+    if (gameState.isTransitioning || gameState.isResolving) {return;}
     const touch = event.touches[0];
     const cell = document.elementFromPoint(touch.clientX, touch.clientY);
     if (!cell?.classList.contains('cell')) {return;}
@@ -79,7 +79,7 @@ export async function handleTouchEnd(
     gameBoard,
     trySwap
 ) {
-    if (gameState.isResolving || !touchStartCell) {return;}
+    if (gameState.isTransitioning || gameState.isResolving || !touchStartCell) {return;}
 
     const touch = event.changedTouches[0];
     const deltaX = touch.clientX - touchStartX;
@@ -114,7 +114,7 @@ export async function handleTouchEnd(
  * @param {Function} trySwap
  */
 export async function handleCellActivate(event, gameState, setSelectedCell, areAdjacent, trySwap) {
-    if (gameState.isResolving) {return;}
+    if (gameState.isTransitioning || gameState.isResolving) {return;}
     const cell = event.currentTarget;
     if (!cell?.classList?.contains('cell')) {return;}
 
