@@ -449,6 +449,12 @@ h1 {
     box-shadow: 0 8px 40px rgba(108, 92, 231, 0.15);
   }
  
+  .container.home-active:not(.game-active) {
+    max-width: 560px;
+    padding: 24px 32px;
+    border-radius: 24px;
+  }
+ 
   h1 {
     font-size: clamp(2.4rem, 5vw, 3rem);
     margin-bottom: 10px;
@@ -518,6 +524,11 @@ h1 {
   h1 {
     font-size: 3.2rem;
     margin-bottom: 12px;
+  }
+ 
+  .home-active.container:not(.game-active) {
+    max-width: 600px;
+    padding: clamp(24px, 4vh, 40px) 40px;
   }
  
   .subtitle {
@@ -590,6 +601,105 @@ h1 {
     justify-content: center;
     max-height: 100vh;
     overflow: hidden;
+  }
+
+  /* Only the home screen grows with its content. The in-game board still
+     uses the existing viewport-sized layout. */
+  body:has(.home-active.container:not(.game-active)) {
+    height: auto;
+    min-height: 100vh;
+    max-height: none;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: clamp(16px, 3vh, 32px) 16px;
+  }
+
+  .home-active.container:not(.game-active) {
+    flex-shrink: 0;
+    width: 100%;
+    height: auto;
+    min-height: auto;
+    max-height: none;
+    overflow: visible;
+    justify-content: flex-start;
+    gap: 16px;
+    /* Auto margins centre the card and footer only when there is room.
+       When the content is taller, the page starts at the top and scrolls. */
+    margin: auto auto 0;
+  }
+
+  body:has(.home-active.container:not(.game-active)) .site-footer {
+    flex-shrink: 0;
+    max-width: 100%;
+    margin-block-end: auto;
+  }
+
+  .home-active.container:not(.game-active) .home-top {
+    padding: 0;
+  }
+
+  .home-active.container:not(.game-active) .title-wrapper {
+    padding: 0;
+    gap: 10px;
+  }
+
+  .home-active.container:not(.game-active) h1 {
+    margin: 0;
+    padding: 0;
+    font-size: clamp(2.4rem, 4.5vw, 2.8rem);
+    line-height: 1.25;
+    letter-spacing: 0.5px;
+  }
+
+  .home-active.container:not(.game-active) .title-text {
+    min-width: 0;
+    text-wrap: balance;
+  }
+
+  .home-active.container:not(.game-active) .title-note {
+    flex-shrink: 0;
+    margin: 0;
+  }
+
+  .home-active.container:not(.game-active) .subtitle,
+  .home-active.container:not(.game-active) .home-description {
+    margin: 0;
+  }
+
+  .home-active.container:not(.game-active) .home-bottom {
+    gap: 16px;
+    padding-bottom: 0;
+  }
+
+  .home-active.container:not(.game-active) .score-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+  }
+
+  .home-active.container:not(.game-active) #highScoreDisplay,
+  .home-active.container:not(.game-active) #highestLevelDisplay {
+    flex: 1 1 160px;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    padding: 12px 14px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .home-active.container:not(.game-active) .menu {
+    gap: 12px;
+    margin: 0;
+  }
+
+  .home-active.container:not(.game-active) .timer-setting {
+    margin: 0 auto;
   }
 }
 .noscript-message {
