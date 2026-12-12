@@ -11,7 +11,7 @@ import {
   updateHighScoreDisplay,
   updateTimerDisplay
 } from './ui.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, saveBestScoreAtStart, isValidSaveExceptBoard, isValidBoardState, getLeaderboard } from './storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard } from './storage.js';
 import {
   getSafeSymbol,
   hasPossibleMoves,
@@ -400,11 +400,8 @@ export function useThisTab() {
     // the final level), so there is nothing to save.
     const levelEndSave = gameState.levelEndSave;
     if (levelEndSave) {
-      if (!saveLevelStart(levelEndSave.level, levelEndSave.lives, levelEndSave.totalScore, gameState.timerMode, levelEndSave.keepGoingUsed === true)) {
+      if (!saveLevelStart(levelEndSave.level, levelEndSave.lives, levelEndSave.totalScore, gameState.timerMode, { keepGoingUsed: levelEndSave.keepGoingUsed === true, bestScoreAtStart: levelEndSave.bestScoreAtStart })) {
         reportSaveFailureOnce();
-      }
-      if (levelEndSave.bestScoreAtStart !== undefined) {
-        saveBestScoreAtStart(levelEndSave.bestScoreAtStart);
       }
     } else {
       // The other tab may have saved after this game ended; drop that save so
@@ -635,7 +632,7 @@ function continueSavedGame() {
   if (savedProgress.movesLeft === 0 && savedProgress.keepGoingUsed) {
     gameState.totalScore = Math.max(0, savedProgress.totalScore - savedProgress.score);
     startLevel(savedProgress.level, 'screen');
-    if (!saveLevelStart(gameState.level, gameState.lives, gameState.totalScore, gameState.timerMode, gameState.keepGoingUsed)) {reportSaveFailureOnce();}
+    if (!saveLevelStart(gameState.level, gameState.lives, gameState.totalScore, gameState.timerMode, { keepGoingUsed: gameState.keepGoingUsed, bestScoreAtStart: savedProgress.bestScoreAtStart })) {reportSaveFailureOnce();}
     return;
   }
   

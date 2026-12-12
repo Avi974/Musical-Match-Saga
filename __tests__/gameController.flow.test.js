@@ -740,11 +740,27 @@ describe('gameController flow', () => {
     });
 
     test('the zero-move repair re-saves the used flag so a reload cannot renew the offer', () => {
-      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, keepGoingUsed: true });
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, keepGoingUsed: true, bestScoreAtStart: 900 });
       continueGame();
       expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
-        goodSave().level, goodSave().lives, expect.any(Number), gameState.timerMode, true
+        goodSave().level, goodSave().lives, expect.any(Number), gameState.timerMode,
+        { keepGoingUsed: true, bestScoreAtStart: 900 }
       );
+    });
+
+    test('continueGame passes the saved best-score baseline to restoreBestScoreAtStart', () => {
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), bestScoreAtStart: 900 });
+      continueGame();
+      expect(levelOutcomesMock.restoreBestScoreAtStart).toHaveBeenCalledWith(900);
+    });
+
+    test('continueGame restores a null baseline for an old save without the field', () => {
+      // goodSave() carries no bestScoreAtStart, as saves from before the
+      // baseline was stored did not either. restoreBestScoreAtStart turns
+      // the missing field into null, so the game falls back as before.
+      storageMock.loadGameProgress.mockReturnValueOnce(goodSave());
+      continueGame();
+      expect(levelOutcomesMock.restoreBestScoreAtStart).toHaveBeenCalledWith(undefined);
     });
   });
 
@@ -994,19 +1010,23 @@ describe('gameController flow', () => {
       }
     });
 
-    test('Use this tab after a win re-saves the next level', () => {
+    test('Use this tab after a win re-saves the next level with its baseline in the same write', () => {
       gameState.levelComplete = true;
-      gameState.levelEndSave = { level: 2, lives: 3, totalScore: 940, keepGoingUsed: false };
+      gameState.levelEndSave = { level: 2, lives: 3, totalScore: 940, keepGoingUsed: false, bestScoreAtStart: 900 };
       useThisTab();
-      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(2, 3, 940, gameState.timerMode, false);
+      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
+        2, 3, 940, gameState.timerMode, { keepGoingUsed: false, bestScoreAtStart: 900 }
+      );
       expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
     });
 
-    test('Use this tab after a loss re-saves the retry', () => {
+    test('Use this tab after a loss re-saves the retry with its baseline in the same write', () => {
       gameState.levelComplete = true;
-      gameState.levelEndSave = { level: 1, lives: 2, totalScore: 500, keepGoingUsed: false };
+      gameState.levelEndSave = { level: 1, lives: 2, totalScore: 500, keepGoingUsed: false, bestScoreAtStart: 900 };
       useThisTab();
-      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(1, 2, 500, gameState.timerMode, false);
+      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
+        1, 2, 500, gameState.timerMode, { keepGoingUsed: false, bestScoreAtStart: 900 }
+      );
       expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
     });
 

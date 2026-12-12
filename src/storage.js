@@ -97,7 +97,12 @@ export function saveGameProgress(gameState, boardState) {
   const keepGoingUsed = typeof callerKeepGoing === 'boolean' ? callerKeepGoing : existingKeepGoing;
   // The best-score baseline belongs to the game, not the level, so keep it
   // across the mid-level autosaves that rebuild this object from scratch.
-  const bestScoreAtStart = parsed.savedProgress?.bestScoreAtStart;
+  // saveLevelStart() may pass a new baseline for this save; that wins over
+  // the stored one, so the level start and the baseline land in this one
+  // write instead of a second, separate save.
+  const bestScoreAtStart = gameState.bestScoreAtStart !== undefined
+    ? gameState.bestScoreAtStart
+    : parsed.savedProgress?.bestScoreAtStart;
 
   parsed.savedProgress = {
     level: gameState.level,
@@ -125,13 +130,32 @@ export function saveGameProgress(gameState, boardState) {
 }
 
 // An empty board tells Continue to generate a fresh board for this level.
-export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUsed = false) {
+// The best-score baseline is written in the same save (see
+// saveGameProgress()), so the level start and the baseline cannot be saved
+// separately. Callers pass it in an options object:
+// saveLevelStart(level, lives, totalScore, timerMode,
+//   { keepGoingUsed, bestScoreAtStart }).
+// The trailing positional form (keepGoingUsed, bestScoreAtStart) is also
+// accepted. When no baseline is given, saveGameProgress() keeps the one
+// already stored, as it does for mid-level autosaves.
+export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUsedOrOptions = false, bestScoreAtStartArg) {
+  let keepGoingUsed = keepGoingUsedOrOptions;
+  let bestScoreAtStart = bestScoreAtStartArg;
+  if (keepGoingUsedOrOptions !== null && typeof keepGoingUsedOrOptions === 'object') {
+    keepGoingUsed = keepGoingUsedOrOptions.keepGoingUsed;
+    if (bestScoreAtStart === undefined) {
+      bestScoreAtStart = keepGoingUsedOrOptions.bestScoreAtStart;
+    }
+  } else if (bestScoreAtStart !== null && typeof bestScoreAtStart === 'object') {
+    bestScoreAtStart = bestScoreAtStart.bestScoreAtStart;
+  }
   const config = LEVELS[level - 1];
   const progress = {
     level, lives, score: 0, totalScore,
     movesLeft: config.moves,
     timer: config.timer * (TIMER_MODES[timerMode] || TIMER_MODES.normal).factor,
-    keepGoingUsed: keepGoingUsed === true
+    keepGoingUsed: keepGoingUsed === true,
+    ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {})
   };
   config.objectives.forEach(({ label, count }) => {
     progress[label + 'Left'] = count;
@@ -141,16 +165,6 @@ export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUse
 
 export function loadGameProgress() {
   return readStore().savedProgress || null;
-}
-
-// Persists the best-score baseline of the game in progress. The save object
-// itself is rebuilt by saveGameProgress(), so this writes the field into the
-// current savedProgress without touching the rest of it.
-export function saveBestScoreAtStart(value) {
-  const parsed = readStore();
-  if (!parsed.savedProgress) {return false;}
-  parsed.savedProgress.bestScoreAtStart = value;
-  return writeStore(parsed);
 }
 
 export function clearGameProgress() {
