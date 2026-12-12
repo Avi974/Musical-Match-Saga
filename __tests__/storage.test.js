@@ -15,7 +15,11 @@ import {
   isValidBoardState,
   isValidSaveExceptBoard,
   getTimerMode,
-  saveTimerMode
+  saveTimerMode,
+  getLeaderboard,
+  addLeaderboardEntry,
+  LEADERBOARD_KEY,
+  LEADERBOARD_LIMIT
 } from '../src/storage.js';
 
 describe('storage.js', () => {
@@ -348,5 +352,144 @@ describe('storage.js', () => {
     expect(getTimerMode()).toBe('normal');
     localStorage.setItem('musicalMatchSaga.timerMode', 'toString');
     expect(getTimerMode()).toBe('normal');
+  });
+
+  describe('leaderboard', () => {
+    const entry = (overrides = {}) => ({
+      score: 100,
+      level: 3,
+      date: 1733000000000,
+      timerMode: 'normal',
+      ...overrides
+    });
+
+    test('starts empty and uses its own key', () => {
+      expect(LEADERBOARD_KEY).toBe('musicalMatchSaga.leaderboard');
+      expect(getLeaderboard()).toEqual([]);
+      expect(addLeaderboardEntry(entry())).toEqual({ rank: 1, saved: true });
+      expect(JSON.parse(localStorage.getItem(LEADERBOARD_KEY))).toEqual([entry()]);
+      // The game save itself is untouched by adding an entry.
+      expect(localStorage.getItem('musicalMatchSaga')).toBeNull();
+    });
+
+    test('adds entries in score order and reports the rank', () => {
+      expect(addLeaderboardEntry(entry({ score: 300, date: 1 }))).toEqual({ rank: 1, saved: true });
+      expect(addLeaderboardEntry(entry({ score: 100, date: 2 }))).toEqual({ rank: 2, saved: true });
+      expect(addLeaderboardEntry(entry({ score: 200, date: 3 }))).toEqual({ rank: 2, saved: true });
+      expect(getLeaderboard().map((e) => e.score)).toEqual([300, 200, 100]);
+    });
+
+    test('puts the newer game first when scores are equal', () => {
+      addLeaderboardEntry(entry({ score: 100, date: 10, level: 2 }));
+      addLeaderboardEntry(entry({ score: 100, date: 20, level: 5 }));
+      expect(getLeaderboard().map((e) => e.level)).toEqual([5, 2]);
+    });
+
+    test('keeps only the top 10 and reports no rank beyond that', () => {
+      for (let i = 0; i < LEADERBOARD_LIMIT + 3; i += 1) {
+        addLeaderboardEntry(entry({ score: 100 + i, date: i }));
+      }
+      const board = getLeaderboard();
+      expect(board).toHaveLength(LEADERBOARD_LIMIT);
+      expect(board[0].score).toBe(100 + LEADERBOARD_LIMIT + 2);
+      expect(board[board.length - 1].score).toBe(103);
+      expect(addLeaderboardEntry(entry({ score: 1, date: 9999 }))).toEqual({ rank: null, saved: true });
+      expect(getLeaderboard()).toHaveLength(LEADERBOARD_LIMIT);
+    });
+
+    test.each([
+      ['a missing entry', null],
+      ['a string', 'game'],
+      ['an array', []],
+      ['a fractional score', entry({ score: 12.5 })],
+      ['a negative score', entry({ score: -1 })],
+      ['a string score', entry({ score: '100' })],
+      ['level 0', entry({ level: 0 })],
+      ['a level above the last level', entry({ level: LEVELS.length + 1 })],
+      ['a fractional level', entry({ level: 2.5 })],
+      ['a negative date', entry({ date: -1 })],
+      ['a missing date', { score: 100, level: 3, timerMode: 'normal' }],
+      ['an unknown timer mode', entry({ timerMode: 'fast' })],
+      ['a missing timer mode', { score: 100, level: 3, date: 1 }]
+    ])('ignores %s when adding', (_name, bad) => {
+      expect(addLeaderboardEntry(bad)).toEqual({ rank: null, saved: true });
+      expect(getLeaderboard()).toEqual([]);
+    });
+
+    test('keeps only the checked fields of an added entry', () => {
+      addLeaderboardEntry(entry({ player: 'sam', extra: true }));
+      expect(getLeaderboard()).toEqual([entry()]);
+    });
+
+    test('sorts and trims a stored list, skipping bad entries', () => {
+      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify([
+        entry({ score: 10, date: 1 }),
+        entry({ score: -5, date: 2 }),
+        'nonsense',
+        entry({ score: 30, date: 3, level: LEVELS.length, timerMode: 'off' }),
+        entry({ score: 20, date: 4, timerMode: 'toString' }),
+        entry({ score: 20, date: 5, timerMode: 'extra' })
+      ]));
+      expect(getLeaderboard()).toEqual([
+        entry({ score: 30, date: 3, level: LEVELS.length, timerMode: 'off' }),
+        entry({ score: 20, date: 5, timerMode: 'extra' }),
+        entry({ score: 10, date: 1 })
+      ]);
+    });
+
+    test.each(['null', '"abc"', '5', '{}', 'invalid json', '{"score":1}'])(
+      'reads damaged stored data as empty: %s', (stored) => {
+        localStorage.setItem(LEADERBOARD_KEY, stored);
+        expect(getLeaderboard()).toEqual([]);
+        // A damaged leaderboard can still accept a new entry afterwards.
+        expect(addLeaderboardEntry(entry())).toEqual({ rank: 1, saved: true });
+        expect(getLeaderboard()).toEqual([entry()]);
+      }
+    );
+
+    test('the leaderboard survives a cleared and a damaged game save', () => {
+      addLeaderboardEntry(entry({ score: 400 }));
+      saveHighScore(900);
+      saveHighestLevel(8);
+      saveGameProgress({ level: 1, lives: 5, score: 0, totalScore: 0, movesLeft: 10, timer: 30 }, []);
+      clearGameProgress();
+      expect(getLeaderboard()).toEqual([entry({ score: 400 })]);
+
+      // Damage the separate game save; the leaderboard key is untouched.
+      localStorage.setItem('musicalMatchSaga', 'invalid json');
+      expect(getLeaderboard()).toEqual([entry({ score: 400 })]);
+      expect(getHighScore()).toBe(0);
+    });
+
+    test('adding entries does not change the best score or highest level', () => {
+      saveHighScore(250);
+      saveHighestLevel(9);
+      addLeaderboardEntry(entry({ score: 1000 }));
+      expect(getHighScore()).toBe(250);
+      expect(getHighestLevel()).toBe(9);
+    });
+
+    test('reports saved false and no rank when storage is blocked', () => {
+      const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        expect(addLeaderboardEntry(entry())).toEqual({ rank: null, saved: false });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(getLeaderboard()).toEqual([]);
+    });
+
+    test('reads as empty when storage cannot be read', () => {
+      const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        expect(getLeaderboard()).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });

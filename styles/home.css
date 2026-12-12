@@ -215,6 +215,7 @@ h1 {
  
 #playBtn,
 #howToPlayBtn,
+#leaderboardBtn,
 #continueBtn,
 #restartGameBtn {
   display: flex;
@@ -253,6 +254,7 @@ h1 {
 /* Icons */
 #playBtn .menu-icon,
 #howToPlayBtn .menu-icon,
+#leaderboardBtn .menu-icon,
 #restartGameBtn .menu-icon {
   font-size: 1.3em;
 }
@@ -283,6 +285,7 @@ h1 {
 @media (hover: hover) {
   #playBtn:hover,
   #howToPlayBtn:hover,
+  #leaderboardBtn:hover,
   #continueBtn:hover,
   #restartGameBtn:hover {
     background: linear-gradient(90deg, #5c4cd6 0%, #8f72dd 100%);
@@ -294,6 +297,7 @@ h1 {
 /* Active */
 #playBtn:active,
 #howToPlayBtn:active,
+#leaderboardBtn:active,
 #continueBtn:active,
 #restartGameBtn:active {
   transform: translateY(0);
@@ -335,6 +339,7 @@ h1 {
  
   #playBtn,
   #howToPlayBtn,
+  #leaderboardBtn,
   #continueBtn,
   #restartGameBtn {
     font-size: 0.95rem;
@@ -404,6 +409,7 @@ h1 {
  
   #playBtn,
   #howToPlayBtn,
+  #leaderboardBtn,
   #continueBtn,
   #restartGameBtn {
     max-width: 100%;
@@ -475,6 +481,7 @@ h1 {
  
   #playBtn,
   #howToPlayBtn,
+  #leaderboardBtn,
   #continueBtn,
   #restartGameBtn {
     max-width: 340px;
@@ -546,6 +553,7 @@ h1 {
  
   #playBtn,
   #howToPlayBtn,
+  #leaderboardBtn,
   #continueBtn,
   #restartGameBtn {
     max-width: 360px;
@@ -578,6 +586,7 @@ h1 {
   @media (hover: hover) {
     #playBtn:hover,
     #howToPlayBtn:hover,
+    #leaderboardBtn:hover,
     #continueBtn:hover,
     #restartGameBtn:hover {
       transform: translateY(-3px);

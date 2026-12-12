@@ -1,9 +1,9 @@
 // levelOutcomes.test.js - Unit tests for levelOutcomes.js
 // Add your tests here
 import { gameState, resetGameState } from '../src/gameState.js';
-import { handleLevelWin, handleLevelLose, resetBestScoreAtStart, restoreBestScoreAtStart, getBestScoreAtStart } from '../src/levelOutcomes.js';
+import { handleLevelWin, handleLevelLose, resetBestScoreAtStart, restoreBestScoreAtStart, getBestScoreAtStart, resetFinishedGameRecorded } from '../src/levelOutcomes.js';
 import { LEVELS } from '../src/levels.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveHighScore, saveHighestLevel, isValidSaveExceptBoard } from '../src/storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveHighScore, saveHighestLevel, isValidSaveExceptBoard, getLeaderboard, LEADERBOARD_KEY } from '../src/storage.js';
 import { BOARD_SIZE, SYMBOLS, TIMER_MODES, MOVE_BONUS, TIME_BONUS } from '../src/constants.js';
 import { resetSaveFailureNotice } from '../src/saveFailureNotice.js';
 
@@ -22,6 +22,7 @@ describe('levelOutcomes', () => {
     gameState.timer = 0;
     gameState.timerMode = 'normal';
     resetBestScoreAtStart();
+    resetFinishedGameRecorded();
     document.body.innerHTML = '';
     localStorage.clear();
   });
@@ -922,6 +923,172 @@ describe('levelOutcomes', () => {
       restoreBestScoreAtStart(500);
       expect(getBestScoreAtStart()).toBe(500);
       resetBestScoreAtStart();
+    });
+  });
+
+  describe('leaderboard entries (#512)', () => {
+    const setUpResultModals = () => {
+      document.body.innerHTML = `
+        <div id="nextLevelModal" class="modal hidden"></div>
+        <div id="gameOverModal" class="modal hidden">
+          <p id="gameOverLevel"></p>
+          <p id="gameOverFinalScore"></p>
+          <p id="gameOverNewBest" class="new-best hidden">New best score!</p>
+          <p id="gameOverLeaderboardRank" class="leaderboard-rank hidden"></p>
+        </div>
+        <div id="congratsModal" class="modal hidden">
+          <p id="congratsFinalScore"></p>
+          <p id="congratsNewBest" class="new-best hidden">New best score!</p>
+          <p id="congratsLeaderboardRank" class="leaderboard-rank hidden"></p>
+        </div>`;
+    };
+
+    const rankLine = (id) => document.getElementById(id);
+    const isHidden = (id) => document.getElementById(id).classList.contains('hidden');
+
+    beforeEach(() => {
+      setUpResultModals();
+    });
+
+    test('game over adds the finished game and shows its rank', () => {
+      gameState.level = 5;
+      gameState.lives = 1;
+      gameState.score = 40;
+      gameState.totalScore = 1240;
+      gameState.timerMode = 'extra';
+      const before = Date.now();
+
+      handleLevelLose(null, null, null);
+
+      const board = getLeaderboard();
+      expect(board).toHaveLength(1);
+      expect(board[0]).toEqual(expect.objectContaining({
+        score: 1240,
+        level: 5,
+        timerMode: 'extra'
+      }));
+      expect(board[0].date).toBeGreaterThanOrEqual(before);
+      expect(board[0].date).toBeLessThanOrEqual(Date.now());
+      expect(isHidden('gameOverLeaderboardRank')).toBe(false);
+      expect(rankLine('gameOverLeaderboardRank').textContent).toBe('1st best game!');
+    });
+
+    test('winning the final level adds the finished game at the last level', () => {
+      gameState.level = LEVELS.length;
+      gameState.totalScore = 5400;
+      gameState.timerMode = 'off';
+
+      handleLevelWin();
+
+      const board = getLeaderboard();
+      expect(board).toHaveLength(1);
+      expect(board[0]).toEqual(expect.objectContaining({
+        score: 5400,
+        level: LEVELS.length,
+        timerMode: 'off'
+      }));
+      expect(isHidden('congratsLeaderboardRank')).toBe(false);
+      expect(rankLine('congratsLeaderboardRank').textContent).toBe('1st best game!');
+    });
+
+    test('winning a level mid-game adds nothing', () => {
+      gameState.level = 1;
+      gameState.totalScore = 800;
+
+      handleLevelWin();
+
+      expect(getLeaderboard()).toEqual([]);
+      expect(isHidden('congratsLeaderboardRank')).toBe(true);
+    });
+
+    test('losing a level with lives left adds nothing', () => {
+      gameState.lives = 3;
+      gameState.level = 2;
+      gameState.totalScore = 800;
+
+      handleLevelLose(null, null, null);
+
+      expect(getLeaderboard()).toEqual([]);
+    });
+
+    test('a repeated game over for the same game adds the entry only once', () => {
+      gameState.level = 4;
+      gameState.lives = 1;
+      gameState.totalScore = 600;
+
+      handleLevelLose(null, null, null);
+      // A second finish call without a new game in between (levelComplete
+      // already true in the real flow) must not add the game again.
+      gameState.lives = 1;
+      handleLevelLose(null, null, null);
+
+      expect(getLeaderboard()).toHaveLength(1);
+      expect(isHidden('gameOverLeaderboardRank')).toBe(true);
+    });
+
+    test('a later finished game is placed by score behind a better earlier one', () => {
+      saveHighScore(5000);
+      gameState.level = 6;
+      gameState.lives = 1;
+      gameState.totalScore = 2000;
+      handleLevelLose(null, null, null);
+      expect(rankLine('gameOverLeaderboardRank').textContent).toBe('1st best game!');
+
+      // A new game starts: a mid-game level win in between re-allows recording.
+      gameState.levelComplete = false;
+      gameState.level = 1;
+      gameState.lives = 3;
+      gameState.totalScore = 100;
+      handleLevelWin();
+
+      gameState.levelComplete = false;
+      gameState.level = 2;
+      gameState.lives = 1;
+      gameState.score = 0;
+      gameState.totalScore = 900;
+      handleLevelLose(null, null, null);
+
+      expect(getLeaderboard().map((e) => e.score)).toEqual([2000, 900]);
+      expect(rankLine('gameOverLeaderboardRank').textContent).toBe('2nd best game!');
+      // The pre-existing best score is unchanged by the lower-scoring games.
+      expect(getHighScore()).toBe(5000);
+    });
+
+    test('the rank line stays hidden when the finished game does not make the top 10', () => {
+      const full = Array.from({ length: 10 }, (_, i) => ({
+        score: 5000 - i * 100,
+        level: 5,
+        date: 1733000000000 + i,
+        timerMode: 'normal'
+      }));
+      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(full));
+      gameState.level = 3;
+      gameState.lives = 1;
+      gameState.totalScore = 100;
+
+      handleLevelLose(null, null, null);
+
+      expect(getLeaderboard()).toHaveLength(10);
+      expect(getLeaderboard().some((e) => e.score === 100)).toBe(false);
+      expect(isHidden('gameOverLeaderboardRank')).toBe(true);
+    });
+
+    test('a blocked leaderboard save does not stop the game over result', () => {
+      const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        gameState.level = 2;
+        gameState.lives = 1;
+        gameState.totalScore = 700;
+        handleLevelLose(null, null, null);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(getLeaderboard()).toEqual([]);
+      expect(isHidden('gameOverLeaderboardRank')).toBe(true);
+      expect(isHidden('gameOverModal')).toBe(false);
     });
   });
 });

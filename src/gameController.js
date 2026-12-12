@@ -11,7 +11,7 @@ import {
   updateHighScoreDisplay,
   updateTimerDisplay
 } from './ui.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, saveBestScoreAtStart, isValidSaveExceptBoard, isValidBoardState } from './storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, saveBestScoreAtStart, isValidSaveExceptBoard, isValidBoardState, getLeaderboard } from './storage.js';
 import {
   getSafeSymbol,
   hasPossibleMoves,
@@ -25,7 +25,7 @@ import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
 import { startTimer, stopTimer, pauseTimerForModal } from './timer.js';
 import { showKeepGoingModal } from './boardController.js';
 import { wireUpCellEvents } from './events.js';
-import { showElement, hideElement, announce } from './utils.js';
+import { showElement, hideElement, announce, formatScore } from './utils.js';
 import { reportSaveFailureOnce, showNotice, clearProgressOrReport } from './saveFailureNotice.js';
 import * as dom from './domElements.js';
 
@@ -117,6 +117,65 @@ function focusLevelScreen() {
   focusOn(dom.levelDisplay);
 }
 
+// Rebuilds the leaderboard table from storage. Entries arrive already
+// checked, sorted, and trimmed to the top 10 by getLeaderboard().
+export function renderLeaderboard() {
+  if (!dom.leaderboardBody) {return;}
+
+  const entries = getLeaderboard();
+  dom.leaderboardBody.replaceChildren();
+
+  entries.forEach((entry, index) => {
+    const row = document.createElement('tr');
+
+    const rankCell = document.createElement('th');
+    rankCell.scope = 'row';
+    rankCell.textContent = String(index + 1);
+
+    const scoreCell = document.createElement('td');
+    scoreCell.textContent = formatScore(entry.score);
+
+    const levelCell = document.createElement('td');
+    levelCell.textContent = entry.level >= LEVELS.length
+      ? `All ${LEVELS.length} levels`
+      : `Level ${entry.level}`;
+
+    const dateCell = document.createElement('td');
+    dateCell.textContent = new Date(entry.date).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+
+    const timerCell = document.createElement('td');
+    timerCell.textContent = TIMER_MODES[entry.timerMode].label;
+
+    row.append(rankCell, scoreCell, levelCell, dateCell, timerCell);
+    dom.leaderboardBody.appendChild(row);
+  });
+
+  if (dom.leaderboardEmpty) {
+    dom.leaderboardEmpty.classList.toggle('hidden', entries.length > 0);
+  }
+  if (dom.leaderboardTable) {
+    dom.leaderboardTable.classList.toggle('hidden', entries.length === 0);
+  }
+}
+
+// Opens the leaderboard dialog with focus on its close button, so keyboard
+// and screen-reader users land inside the dialog they opened.
+export function showLeaderboard() {
+  renderLeaderboard();
+  showElement(dom.leaderboardModal);
+  dom.closeLeaderboard?.focus();
+}
+
+// Closes the leaderboard dialog and returns focus to the button that opened it.
+export function hideLeaderboard() {
+  hideElement(dom.leaderboardModal);
+  dom.leaderboardBtn?.focus();
+}
+
 // moveFocus is false when the menu is only being refreshed (page load, or a
 // change from another tab) and the player has not left anything behind.
 export function showMenu({ moveFocus = true } = {}) {
@@ -141,7 +200,11 @@ export function showMenu({ moveFocus = true } = {}) {
   hideElement(dom.gameOverModal);
   hideElement(dom.congratsModal);
   hideElement(dom.confirmHomeModal);
+  hideElement(dom.leaderboardModal);
   hideElement(dom.otherTabModal);
+
+  // Keep the leaderboard table current for when it is next opened.
+  renderLeaderboard();
 
   // Show high score and highest level on menu
   const highScore = getHighScore();

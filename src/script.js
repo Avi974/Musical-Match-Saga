@@ -16,6 +16,8 @@ import {
   goHome,
   restartGameFromBeginning,
   handleSavedGameChangedElsewhere,
+  showLeaderboard,
+  hideLeaderboard,
   setTimerMode,
   useThisTab,
   leaveForOtherTab,
@@ -158,6 +160,20 @@ function bindEvents() {
   if (dom.closeHowToPlay) {
     dom.closeHowToPlay.addEventListener('click', () => {
       hideElement(dom.howToPlayModal);
+    });
+  }
+
+  // Leaderboard modal events: opening focuses its close button and closing
+  // returns focus to this button (see gameController.js).
+  if (dom.leaderboardBtn) {
+    dom.leaderboardBtn.addEventListener('click', showLeaderboard);
+  }
+  if (dom.closeLeaderboard) {
+    dom.closeLeaderboard.addEventListener('click', hideLeaderboard);
+  }
+  if (dom.leaderboardModal) {
+    dom.leaderboardModal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {hideLeaderboard();}
     });
   }
 
