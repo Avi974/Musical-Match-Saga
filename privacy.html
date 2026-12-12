@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="en-GB" class="game-page">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
@@ -14,7 +14,7 @@
 <body>
   <header>
     <h1>Privacy Policy</h1>
-    <p>Last updated: 20 November 2026</p>
+    <p>Last updated: 12 December 2026</p>
   </header>
 
   <section>
@@ -24,7 +24,7 @@
 
 
 <h2>What is stored in your browser</h2>
-<p>The game saves data under two <code>localStorage</code> keys for this site:</p>
+<p>The game saves data under three <code>localStorage</code> keys for this site:</p>
 <ul>
   <li>
     <code>musicalMatchSaga</code> stores your saved game progress, including:
@@ -35,6 +35,9 @@
   </li>
   <li>
     <code>musicalMatchSaga.timerMode</code> stores your selected timer setting: Normal, Extra time or No timer.
+  </li>
+  <li>
+    <code>musicalMatchSaga.leaderboard</code> stores your best finished games for the local leaderboard (up to 10): each game's total score, the level reached, the date the game finished, and the timer setting used. It is kept separate from your saved game, so starting a new game does not remove it.
   </li>
 </ul>
 <p>This data is only used to restore your game when you come back. It contains no name, email address or other account details. The game's code does not send it to any server.</p>
@@ -51,7 +54,7 @@
 
   <h2>Your choices</h2>
   <ul>
-    <li>You can remove your saved progress at any time by clearing this site's data in your browser's settings. Your high score, highest level and any saved level will be lost.</li>
+    <li>You can remove your saved progress at any time by clearing this site's data in your browser's settings. Your high score, highest level, any saved level and your leaderboard will be lost.</li>
     <li>Data in <code>localStorage</code> stays on the device and browser you used, and is not shared between devices.</li>
   </ul>
 

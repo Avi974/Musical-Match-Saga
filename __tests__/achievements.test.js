@@ -5,6 +5,7 @@ import {
   ACHIEVEMENTS,
   recordSwap,
   recordMatchInfo,
+  recordMatchGroup,
   recordChain,
   recordClearAll,
   recordKeepGoing,
@@ -63,11 +64,35 @@ test('first-match unlocks only once', () => {
 });
 
 test('first-five-match unlocks only once', () => {
-  recordMatchInfo({ violin: 5 });
+  recordMatchGroup(5);
   const newlyFive = evaluateAchievements();
   expect(newlyFive).toContain('first-five-match');
   expect(isAchievementUnlocked('first-five-match')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
+});
+
+test('first-five-match ignores accumulated objective totals', () => {
+  recordMatchInfo({ violin: 3 });
+  recordMatchInfo({ violin: 3 });
+  expect(evaluateAchievements()).not.toContain('first-five-match');
+  expect(isAchievementUnlocked('first-five-match')).toBe(false);
+});
+
+test('a failed save does not repeat the unlock toast on every evaluation', () => {
+  const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError');
+  });
+  try {
+    document.body.innerHTML = '';
+    recordSwap();
+    expect(evaluateAchievements()).toEqual([]);
+    expect(document.querySelector('.achievement-toast')).toBeNull();
+    expect(evaluateAchievements()).toEqual([]);
+    expect(document.querySelector('.achievement-toast')).toBeNull();
+    expect(getUnlockedAchievementIds()).toEqual([]);
+  } finally {
+    setItem.mockRestore();
+  }
 });
 
 test('four-step-chain unlocks only once', () => {

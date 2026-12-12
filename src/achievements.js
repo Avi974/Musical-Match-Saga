@@ -2,7 +2,6 @@
 // achievements screen rendering.
 import { LEVELS } from './levels.js';
 import { getUnlockedAchievements, saveUnlockedAchievements } from './storage.js';
-import { announce } from './utils.js';
 
 // Live progress of the current game session. The checks read from this
 // object; evaluateAchievements() turns it into unlocks.
@@ -83,6 +82,7 @@ export function resetAchievementsProgress() {
   Object.keys(progress).forEach((key) => {
     progress[key] = key === 'maxMatchSize' || key === 'chainDepth' ? 0 : false;
   });
+  announcedUnlocks.clear();
 }
 
 // Called when a swap is registered (a valid swap that decrements movesLeft).
@@ -92,17 +92,22 @@ export function recordSwap() {
 
 // Called with the per-swap matchedCounts after matches resolve.
 export function recordMatchInfo(matchedCounts) {
-  let max = 0;
   let total = 0;
   if (matchedCounts && typeof matchedCounts === 'object') {
     for (const value of Object.values(matchedCounts)) {
       if (typeof value !== 'number') {continue;}
-      if (value > max) {max = value;}
       total += value;
     }
   }
   if (total > 0) {progress.firstMatch = true;}
-  if (max > progress.maxMatchSize) {progress.maxMatchSize = max;}
+}
+
+// Called once for every actual match group with that group's size. Only the
+// largest real group counts, so accumulated objective totals or special
+// clears cannot fake a five-match.
+export function recordMatchGroup(size) {
+  if (typeof size !== 'number' || size <= 0) {return;}
+  if (size > progress.maxMatchSize) {progress.maxMatchSize = size;}
 }
 
 // Called once per match wave with the current chain count.
@@ -152,6 +157,10 @@ export function getUnlockedAchievementIds() {
   return getUnlockedAchievements();
 }
 
+// Ids already announced this session. Kept in memory so a failed storage
+// write cannot make the same unlock toast repeat on every move.
+const announcedUnlocks = new Set();
+
 // Checks every achievement once and unlocks the newly met ones.
 // Returns the ids that were unlocked by this call.
 export function evaluateAchievements() {
@@ -159,19 +168,24 @@ export function evaluateAchievements() {
   const unlocked = getUnlockedAchievements();
   const newly = [];
   for (const achievement of ACHIEVEMENTS) {
-    if (unlocked.includes(achievement.id)) {continue;}
+    if (unlocked.includes(achievement.id) || announcedUnlocks.has(achievement.id)) {continue;}
     if (achievement.check(ctx)) {newly.push(achievement.id);}
   }
   if (newly.length === 0) {return [];}
 
-  // Unlock only once, even if storage is blocked for later calls.
   const all = Array.from(new Set([...unlocked, ...newly]));
-  saveUnlockedAchievements(all);
+  if (!saveUnlockedAchievements(all)) {
+    // Storage is blocked or full: keep quiet until a write succeeds, so the
+    // player is not spammed with the same announcement on every move.
+    return [];
+  }
 
   for (const id of newly) {
     const achievement = ACHIEVEMENTS.find((a) => a.id === id);
     if (achievement) {
-      announce(`Achievement unlocked: ${achievement.name}.`);
+      announcedUnlocks.add(id);
+      // The toast lives in the polite #achievementToasts live region
+      // (role="status"), so unlocks are announced without interrupting.
       showUnlockToast(achievement);
     }
   }

@@ -112,6 +112,7 @@
                 </button>
                 <button id="howToPlayBtn"><span class="menu-icon" aria-hidden="true">ℹ️</span>How to Play</button>
                 <button id="achievementsBtn">Achievements</button>
+                <button id="leaderboardBtn"><span class="menu-icon" aria-hidden="true">🏆</span>Leaderboard</button>
                 <button id="restartGameBtn" class="hidden"><span class="menu-icon" aria-hidden="true">🔄</span>Restart Game</button>
             </div>
             <div class="timer-setting">
@@ -194,6 +195,7 @@
                 <p id="gameOverLevel">You reached level 1 of 20</p>
                 <p id="gameOverFinalScore" class="result-score">Total Score: 0</p>
                 <p id="gameOverNewBest" class="new-best hidden">New best score!</p>
+                <p id="gameOverLeaderboardRank" class="leaderboard-rank hidden"></p>
                 <div class="modal-actions">
                     <button id="gameOverPlayAgainBtn">Play Again</button>
                     <button id="gameOverHomeBtn">Home</button>
@@ -208,6 +210,7 @@
                 <p>You have completed all levels of Musical Match Saga!</p>
                 <p id="congratsFinalScore" class="result-score">Total Score: 0</p>
                 <p id="congratsNewBest" class="new-best hidden">New best score!</p>
+                <p id="congratsLeaderboardRank" class="leaderboard-rank hidden"></p>
                 <p>Would you like to play again or go back to the home screen?</p>
                 <div class="modal-actions">
                     <button id="congratsPlayAgainBtn">Play Again</button>
@@ -245,6 +248,29 @@
                 <button id="closeAchievementsBtn" class="close" aria-label="Close">&times;</button>
             </div>
         </div>
+
+        <!-- LEADERBOARD MODAL -->
+        <div id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+            <div class="modal-content leaderboard-content">
+                <button id="closeLeaderboard" class="close" aria-label="Close">&times;</button>
+                <h2 id="leaderboardTitle">Leaderboard</h2>
+                <p class="leaderboard-intro">Your best finished games on this device.</p>
+                <p id="leaderboardEmpty">No finished games yet. Finish a game to get on the leaderboard.</p>
+                <table id="leaderboardTable" class="leaderboard-table hidden" aria-labelledby="leaderboardTitle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Rank</th>
+                            <th scope="col">Score</th>
+                            <th scope="col">Level</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Timer</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardBody"></tbody>
+                </table>
+            </div>
+        </div>
+
 
         <!-- CONFIRM HOME MODAL -->
         <div id="confirmHomeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmHomeTitle">

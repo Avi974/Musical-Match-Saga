@@ -13,7 +13,6 @@ import {
   setTileData,
   createTile,
   getSpecialForMatch,
-  prefersReducedMotion,
   clearDropClasses
 } from './board.js';
 import { updateMovesDisplay, updateScoreDisplay, updateObjectiveCounters, updateTotalScoreDisplay } from './ui.js';
@@ -32,8 +31,8 @@ import {
 import { wireUpCellEvents } from './events.js';
 import { boardEventHandlers } from './boardEventHandlers.js';
 import { autoSaveProgress } from './gameController.js';
-import { announce } from './utils.js';
-import { recordSwap, recordMatchInfo, recordChain, recordClearAll, evaluateAchievements } from './achievements.js';
+import { announce, prefersReducedMotion } from './utils.js';
+import { recordSwap, recordMatchInfo, recordMatchGroup, recordChain, recordClearAll, evaluateAchievements } from './achievements.js';
 import { pauseTimerForModal } from './timer.js';
 
 // These will be injected from script.js
@@ -146,7 +145,7 @@ function collectSpecialClears(initialCells, initialQueue, cellGrid, allCells, pr
  * @param {HTMLElement} targetCell
  */
 export async function trySwap(sourceCell, targetCell) {
-  if (gameState.isResolving || gameState.levelComplete || !gameState.timerActive || gameState.movesLeft <= 0) {return;}
+  if (gameState.isTransitioning || gameState.isResolving || gameState.levelComplete || !gameState.timerActive || gameState.movesLeft <= 0) {return;}
   gameState.isResolving = true;
 
   try {
@@ -332,6 +331,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     } else {
       for (const group of matches) {
         const cells = getGroupCells(group);
+        recordMatchGroup(cells.length);
         const matchScore = scoreForMatch(cells.length);
         scoreGained += matchScore;
         waveMatchScore += matchScore;
@@ -362,7 +362,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     currentSwapContext = null;
 
     const { cellsToClear, activatedSpecials, bonusOverride } = specialResult;
-    if (activatedSpecials.some((act) => act.special === 'board-clear')) {recordClearAll();}
+    if (activatedSpecials.some((act) => act.special === 'board-clear' || act.special === SPECIAL_TYPES.COLOR_BOMB)) {recordClearAll();}
     let specialBonus = 0;
     if (activatedSpecials.length > 0) {
       if (typeof bonusOverride === 'number') {

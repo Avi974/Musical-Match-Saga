@@ -16,6 +16,8 @@ import {
   goHome,
   restartGameFromBeginning,
   handleSavedGameChangedElsewhere,
+  showLeaderboard,
+  hideLeaderboard,
   setTimerMode,
   useThisTab,
   leaveForOtherTab,
@@ -23,7 +25,7 @@ import {
   autoSaveProgress
 } from './gameController.js';
 import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress } from './storage.js';
-import { recordKeepGoing, renderAchievementsScreen } from './achievements.js';
+import { recordKeepGoing, evaluateAchievements, renderAchievementsScreen } from './achievements.js';
 
 
 /* -----------------------------------
@@ -175,6 +177,20 @@ function bindEvents() {
     });
   }
 
+  // Leaderboard modal events: opening focuses its close button and closing
+  // returns focus to this button (see gameController.js).
+  if (dom.leaderboardBtn) {
+    dom.leaderboardBtn.addEventListener('click', showLeaderboard);
+  }
+  if (dom.closeLeaderboard) {
+    dom.closeLeaderboard.addEventListener('click', hideLeaderboard);
+  }
+  if (dom.leaderboardModal) {
+    dom.leaderboardModal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {hideLeaderboard();}
+    });
+  }
+
   // Game over modal events
   if (dom.gameOverPlayAgainBtn) {
     dom.gameOverPlayAgainBtn.addEventListener('click', () => {
@@ -218,6 +234,7 @@ if (dom.keepGoingKeepBtn) {
     gameState.movesLeft = Math.max(0, gameState.movesLeft + 5);
     gameState.keepGoingUsed = true;
     recordKeepGoing();
+    evaluateAchievements();
     updateMovesDisplay(dom.movesDisplay, gameState.movesLeft);
     autoSaveProgress();
     const wasRunning = gameState.modalWasRunning;
