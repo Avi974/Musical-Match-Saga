@@ -25,6 +25,7 @@ const MODAL_IDS = [
   'gameOverModal',
   'congratsModal',
   'howToPlayModal',
+  'leaderboardModal',
   'confirmHomeModal',
   'otherTabModal',
 ];
@@ -93,5 +94,44 @@ describe('accessibility checks with axe', () => {
     } finally {
       modal.classList.add('hidden');
     }
+  });
+
+  test('the Leaderboard dialog opens from its button, is readable, and returns focus', async () => {
+    localStorage.setItem('musicalMatchSaga.leaderboard', JSON.stringify([
+      { score: 5400, level: 20, date: Date.UTC(2026, 11, 12, 12), timerMode: 'normal' },
+      { score: 1240, level: 5, date: Date.UTC(2026, 11, 11, 12), timerMode: 'extra' }
+    ]));
+
+    const trigger = document.getElementById('leaderboardBtn');
+    trigger.focus();
+    trigger.click();
+
+    const modal = document.getElementById('leaderboardModal');
+    expect(modal.classList.contains('hidden')).toBe(false);
+    // Focus lands inside the dialog, on its close button.
+    expect(document.activeElement).toBe(document.getElementById('closeLeaderboard'));
+
+    const rows = document.querySelectorAll('#leaderboardBody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('5,400');
+    expect(rows[0].textContent).toContain('All 20 levels');
+    expect(rows[0].textContent).toContain('Normal');
+    expect(rows[1].textContent).toContain('Level 5');
+    expect(rows[1].textContent).toContain('Extra time (x2)');
+    expect(document.getElementById('leaderboardEmpty').classList.contains('hidden')).toBe(true);
+    expect(document.querySelector('#leaderboardTable thead th').textContent).toBe('Rank');
+
+    expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
+
+    document.getElementById('closeLeaderboard').click();
+    expect(modal.classList.contains('hidden')).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+
+    // Escape also closes it and returns focus to the trigger.
+    trigger.click();
+    expect(modal.classList.contains('hidden')).toBe(false);
+    modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(modal.classList.contains('hidden')).toBe(true);
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -7,6 +7,10 @@ export const STORAGE_KEY = 'musicalMatchSaga';
 // Kept apart from the game save so it survives a new game and doesn't
 // trigger the "changed in another tab" warning.
 const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
+// The leaderboard is also kept apart from the game save, so starting a new
+// game or a damaged save cannot wipe it. It holds only finished games.
+export const LEADERBOARD_KEY = 'musicalMatchSaga.leaderboard';
+export const LEADERBOARD_LIMIT = 10;
 
 export function readStore() {
   try {
@@ -247,5 +251,54 @@ export function saveTimerMode(mode) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// A usable leaderboard entry has a whole-number score of 0 or more, a level
+// from 1 to the last level, a timestamp, and a known timer mode. Anything
+// else is skipped when reading, rather than failing the whole list. Like
+// cleanHighScore(), only the checked fields are kept.
+function cleanLeaderboardEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {return null;}
+  if (!Number.isInteger(entry.score) || entry.score < 0) {return null;}
+  if (!isWholeNumberInRange(entry.level, 1, LEVELS.length)) {return null;}
+  if (!isNumberAtLeastZero(entry.date)) {return null;}
+  if (!Object.prototype.hasOwnProperty.call(TIMER_MODES, entry.timerMode)) {return null;}
+  return { score: entry.score, level: entry.level, date: entry.date, timerMode: entry.timerMode };
+}
+
+// Highest score first; for equal scores the most recent game comes first.
+function sortLeaderboardEntries(entries) {
+  return entries.sort((a, b) => (b.score - a.score) || (b.date - a.date));
+}
+
+export function getLeaderboard() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+    if (!Array.isArray(parsed)) {return [];}
+    return sortLeaderboardEntries(
+      parsed.map(cleanLeaderboardEntry).filter((entry) => entry !== null)
+    ).slice(0, LEADERBOARD_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+// Adds one finished game and keeps only the top LEADERBOARD_LIMIT entries.
+// rank is the 1-based place in the kept list, or null when the entry did not
+// make the top 10, was invalid, or could not be saved.
+export function addLeaderboardEntry(entry) {
+  const cleaned = cleanLeaderboardEntry(entry);
+  if (!cleaned) {return { rank: null, saved: true };}
+
+  const entries = sortLeaderboardEntries([...getLeaderboard(), cleaned]);
+  const trimmed = entries.slice(0, LEADERBOARD_LIMIT);
+  const index = trimmed.indexOf(cleaned);
+
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed));
+    return { rank: index >= 0 ? index + 1 : null, saved: true };
+  } catch {
+    return { rank: null, saved: false };
   }
 }

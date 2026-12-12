@@ -81,7 +81,7 @@ export function resumeTimerAfterModal(gameState, wasRunning, restart) {
 // and restores timerActive (modals, other-tab changes) is not affected.
 // Returns whether a running countdown was paused.
 export function pauseTimer(gameState) {
-  const running = gameState.timerInterval !== null &&
+  const running = (gameState.timerInterval !== null || (gameState.isTransitioning && gameState.timerMode !== 'off')) &&
     gameState.timerActive &&
     !gameState.levelComplete &&
     !gameState.timerPaused;
