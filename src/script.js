@@ -1,3 +1,4 @@
+
 // script.js - Application initialization and event binding
 
 import { setBoardControllerDeps } from './boardController.js';
@@ -26,6 +27,7 @@ import {
 } from './gameController.js';
 import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress } from './storage.js';
 import { recordKeepGoing, evaluateAchievements, renderAchievementsScreen } from './achievements.js';
+import { KEEP_GOING_MOVES } from './constants.js';
 
 
 /* -----------------------------------
@@ -61,9 +63,8 @@ function bindEvents() {
         if (confirmHomeButton) {
           confirmHomeButton.textContent = saveWorks ? 'Save and go home' : 'Go home';
         }
-        // Pause the countdown while the modal is open
+
         const wasRunning = pauseTimerForModal(gameState);
-        // Focus the close button for accessibility
         const closeBtn = document.getElementById('closeConfirmHomeModal');
         if (closeBtn) {closeBtn.focus();}
 
@@ -177,8 +178,7 @@ function bindEvents() {
     });
   }
 
-  // Leaderboard modal events: opening focuses its close button and closing
-  // returns focus to this button (see gameController.js).
+  // Leaderboard modal events
   if (dom.leaderboardBtn) {
     dom.leaderboardBtn.addEventListener('click', showLeaderboard);
   }
@@ -226,40 +226,49 @@ function bindEvents() {
       showMenu();
     });
   }
+
+  // Keep going modal events
+  if (dom.keepGoingKeepBtn) {
+    dom.keepGoingKeepBtn.addEventListener('click', async () => {
+      gameState.movesLeft = Math.max(
+        0,
+        gameState.movesLeft + KEEP_GOING_MOVES
+      );
+      gameState.keepGoingUsed = true;
+      recordKeepGoing();
+      evaluateAchievements();
+      updateMovesDisplay(dom.movesDisplay, gameState.movesLeft);
+      autoSaveProgress();
+
+      const wasRunning = gameState.modalWasRunning;
+      hideElement(document.getElementById('keepGoingModal'));
+      gameState.modalWasRunning = false;
+      resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
+      announce(`${KEEP_GOING_MOVES} moves added. Keep playing.`);
+    });
+  }
+
+  if (dom.keepGoingEndBtn) {
+    dom.keepGoingEndBtn.addEventListener('click', async () => {
+      gameState.keepGoingUsed = true;
+      saveGameProgress(gameState, []);
+
+      const wasRunning = gameState.modalWasRunning;
+      gameState.modalWasRunning = false;
+      const restartLevelModal = document.getElementById('restartLevelModal');
+      const confirmRestartBtn = document.getElementById('confirmRestartBtn');
+      const confirmNextLevelBtn = document.getElementById('confirmNextLevelBtn');
+      const { handleLevelLose } = await import('./levelOutcomes.js');
+
+      if (gameState.levelComplete) {return;}
+
+      handleLevelLose(restartLevelModal, confirmRestartBtn, confirmNextLevelBtn);
+      hideElement(document.getElementById('keepGoingModal'));
+      resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
+    });
+  }
 }
 
-// Keep going modal events
-if (dom.keepGoingKeepBtn) {
-  dom.keepGoingKeepBtn.addEventListener('click', async () => {
-    gameState.movesLeft = Math.max(0, gameState.movesLeft + 5);
-    gameState.keepGoingUsed = true;
-    recordKeepGoing();
-    evaluateAchievements();
-    updateMovesDisplay(dom.movesDisplay, gameState.movesLeft);
-    autoSaveProgress();
-    const wasRunning = gameState.modalWasRunning;
-    hideElement(document.getElementById('keepGoingModal'));
-    gameState.modalWasRunning = false;
-    resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
-    announce('+5 moves added. Keep playing.');
-  });
-}
-if (dom.keepGoingEndBtn) {
-  dom.keepGoingEndBtn.addEventListener('click', async () => {
-    gameState.keepGoingUsed = true;
-    saveGameProgress(gameState, []);
-    const wasRunning = gameState.modalWasRunning;
-    gameState.modalWasRunning = false;
-    const restartLevelModal = document.getElementById('restartLevelModal');
-    const confirmRestartBtn = document.getElementById('confirmRestartBtn');
-    const confirmNextLevelBtn = document.getElementById('confirmNextLevelBtn');
-    const { handleLevelLose } = await import('./levelOutcomes.js');
-    if (gameState.levelComplete) {return;}
-    handleLevelLose(restartLevelModal, confirmRestartBtn, confirmNextLevelBtn);
-    hideElement(document.getElementById('keepGoingModal'));
-    resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
-  });
-}
 
 /* -----------------------------------
    INITIALIZATION
@@ -290,19 +299,19 @@ function init() {
 
   showMenu({ moveFocus: false });
 
-  // key is null when another tab clears all of localStorage
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY || event.key === null) {
       handleSavedGameChangedElsewhere();
     }
   });
 
-  // Pause the countdown while the tab is hidden (switched tab, locked phone)
+  // Pause the countdown while the tab is hidden
   let pausedByVisibility = false;
   const levelInProgress = () =>
     Boolean(dom.gameBoardContainer) &&
     !dom.gameBoardContainer.classList.contains('hidden') &&
     !gameState.levelComplete;
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (levelInProgress() && pauseTimer(gameState)) {pausedByVisibility = true;}
