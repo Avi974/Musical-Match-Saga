@@ -104,6 +104,9 @@ import * as dom from '../src/domElements.js';
 import {
   resetGame,
   startGame,
+  startZenMode,
+  endZenSession,
+  hideZenSummary,
   restartGameFromBeginning,
   continueGame,
   startLevel,
@@ -115,6 +118,7 @@ import {
   leaveForOtherTab,
   showGameUI,
   showMenu,
+  goHome,
   showLeaderboard,
   hideLeaderboard,
   setTimerMode,
@@ -150,6 +154,7 @@ describe('gameController flow', () => {
     dom.saveFailedNotice = el(true);
     dom.storageNotice = el(true);
     dom.objectiveCounters = el();
+    dom.totalScoreDisplay = el(true);
     dom.highScoreDisplay = el(true);
     dom.highestLevelDisplay = el(true);
     dom.continueButton = document.createElement('button');
@@ -177,9 +182,21 @@ describe('gameController flow', () => {
     dom.otherTabUseThisBtn.textContent = 'Keep this game';
     dom.otherTabGoHomeBtn = el();
     dom.otherTabGoHomeBtn.textContent = "Keep the other tab's game";
+    dom.matchesDisplay = el(true);
+    dom.endZenSessionBtn = document.createElement('button');
+    dom.endZenSessionBtn.classList.add('hidden');
+    dom.zenSummaryModal = el(true);
+    dom.zenSummaryScore = el();
+    dom.zenSummaryMatches = el();
+    dom.zenSummaryLongestCombo = el();
+    dom.zenSummaryContinueBtn = document.createElement('button');
+    dom.zenSummaryHomeBtn = document.createElement('button');
 
     // Reset the shared gameState singleton to a known baseline.
     Object.assign(gameState, {
+      mode: 'levels',
+      matchCount: 0,
+      longestCombo: 0,
       movesLeft: 0,
       score: 0,
       totalScore: 0,
@@ -960,6 +977,19 @@ describe('gameController flow', () => {
       expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
     });
 
+    test('leaving for the other tab invalidates the session so an in-flight swap cannot auto-save over its save', () => {
+      const sessionId = gameState.sessionId;
+
+      leaveForOtherTab();
+
+      // Same invalidation goHome()/endZenSession() do: a trySwap still
+      // awaiting animation captured the old id and must abort when it
+      // resumes, rather than auto-saving this tab's game over the other
+      // tab's save that leaveForOtherTab exists to keep.
+      expect(gameState.sessionId).toBe(sessionId + 1);
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
     test('with a save in another tab it offers to keep either game', () => {
       dom.gameBoardContainer.classList.remove('hidden');
       storageMock.loadGameProgress.mockReturnValue({ level: 1 });
@@ -1202,6 +1232,178 @@ describe('gameController flow', () => {
       continueGame();
       expect(gameState.level).toBe(2);
       expect(gameState.levelComplete).toBe(false);
+    });
+  });
+
+  describe('zen mode', () => {
+    test.each(['normal', 'extra', 'off'])('startZenMode starts an unlimited session and never starts the %s timer', (timerMode) => {
+      gameState.timerMode = timerMode;
+      gameState.level = 3;
+      gameState.lives = 2;
+      gameState.score = 800;
+      gameState.totalScore = 1200;
+
+      startZenMode();
+
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.movesLeft).toBe(Infinity);
+      expect(gameState.timer).toBe(0);
+      expect(gameState.timerActive).toBe(true);
+      expect(gameState.score).toBe(0);
+      expect(gameState.matchCount).toBe(0);
+      expect(gameState.longestCombo).toBe(0);
+      // Level progress held in memory is not rewritten by Zen.
+      expect(gameState.level).toBe(3);
+      expect(gameState.lives).toBe(2);
+      expect(timerMock.startTimer).not.toHaveBeenCalled();
+      expect(boardMock.generateGameBoard).toHaveBeenCalled();
+      // Nothing is saved or cleared: a saved level game survives Zen intact.
+      expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
+      expect(storageMock.saveHighScore).not.toHaveBeenCalled();
+    });
+
+    test('startZenMode hides timer, moves, lives and objectives and shows score, matches and End session', () => {
+      startZenMode();
+
+      expect(dom.levelDisplay.textContent).toBe('Zen mode');
+      expect(dom.timerDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.movesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.livesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.objectiveCounters.classList.contains('hidden')).toBe(true);
+      expect(dom.totalScoreDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.scoreDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.matchesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.matchesDisplay.textContent).toBe('Matches: 0');
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(false);
+    });
+
+    test('showGameUI in levels mode hides the Zen controls again', () => {
+      gameState.mode = 'levels';
+      showGameUI();
+
+      expect(dom.matchesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(true);
+      expect(dom.movesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.livesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.objectiveCounters.classList.contains('hidden')).toBe(false);
+    });
+
+    test('autoSaveProgress does nothing in zen mode', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      autoSaveProgress();
+
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
+    test('endZenSession shows score, matches and longest combo, and Keep playing resumes', () => {
+      startZenMode();
+      dom.zenSummaryModal.append(
+        dom.zenSummaryScore, dom.zenSummaryMatches, dom.zenSummaryLongestCombo,
+        dom.zenSummaryContinueBtn, dom.zenSummaryHomeBtn,
+      );
+      document.body.append(dom.zenSummaryModal, dom.endZenSessionBtn);
+      try {
+        Object.assign(gameState, { score: 1234, matchCount: 7, longestCombo: 3 });
+
+        endZenSession();
+
+        expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(false);
+        expect(dom.zenSummaryScore.textContent).toBe('Score: 1,234');
+        expect(dom.zenSummaryMatches.textContent).toBe('Matches: 7');
+        expect(dom.zenSummaryLongestCombo.textContent).toBe('Longest combo: 3');
+        expect(gameState.timerActive).toBe(false);
+        expect(document.activeElement).toBe(dom.zenSummaryContinueBtn);
+        expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+        expect(storageMock.saveHighScore).not.toHaveBeenCalled();
+
+        hideZenSummary();
+
+        expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(true);
+        expect(gameState.mode).toBe('zen');
+        expect(gameState.timerActive).toBe(true);
+        expect(document.activeElement).toBe(dom.endZenSessionBtn);
+      } finally {
+        dom.zenSummaryModal.remove();
+        dom.endZenSessionBtn.remove();
+      }
+    });
+
+    test('endZenSession does nothing outside zen mode', () => {
+      gameState.mode = 'levels';
+      endZenSession();
+      expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(true);
+    });
+
+    test('ending the zen session and going home invalidate the session so an in-flight swap aborts', () => {
+      startZenMode();
+      const zenSessionId = gameState.sessionId;
+
+      endZenSession();
+
+      // An async swap captured the pre-end session id; bumping it makes
+      // its continuation ignore the stale Zen result.
+      expect(gameState.sessionId).toBe(zenSessionId + 1);
+
+      goHome();
+
+      expect(gameState.sessionId).toBe(zenSessionId + 2);
+      expect(gameState.mode).toBe('levels');
+    });
+
+    test('going home from zen saves nothing and returns to levels mode at the menu', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      goHome();
+
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
+      expect(gameState.mode).toBe('levels');
+      expect(dom.container.classList.contains('game-active')).toBe(false);
+    });
+
+    test('starting a level game after zen restores levels mode and the timer', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      startGame();
+
+      expect(gameState.mode).toBe('levels');
+      expect(gameState.level).toBe(1);
+      expect(gameState.movesLeft).toBe(mockLevels[0].moves);
+      expect(timerMock.startTimer).toHaveBeenCalled();
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(true);
+      expect(dom.timerDisplay.classList.contains('hidden')).toBe(false);
+    });
+
+    test('restartLevel in zen mode starts a fresh zen session instead of a level', () => {
+      startZenMode();
+      gameState.score = 500;
+      gameState.matchCount = 4;
+      jest.clearAllMocks();
+
+      restartLevel();
+
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.score).toBe(0);
+      expect(gameState.matchCount).toBe(0);
+      expect(timerMock.startTimer).not.toHaveBeenCalled();
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
+    test('a saved game changing in another tab does not interrupt zen mode', () => {
+      startZenMode();
+      dom.gameBoardContainer.classList.remove('hidden');
+
+      handleSavedGameChangedElsewhere();
+
+      expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.timerActive).toBe(true);
     });
   });
 

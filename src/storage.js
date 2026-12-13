@@ -92,6 +92,8 @@ export function saveHighestLevel(level) {
 }
 
 export function saveGameProgress(gameState, boardState) {
+  // Zen sessions are never saved, so they cannot overwrite level progress.
+  if (gameState?.mode === 'zen') {return true;}
   const parsed = readStore();
 
   const callerKeepGoing = gameState.keepGoingUsed;

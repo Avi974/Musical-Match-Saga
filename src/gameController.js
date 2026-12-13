@@ -19,7 +19,7 @@ import {
   setTileData
 } from './board.js';
 import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES } from './constants.js';
-import { gameState, setSelectedCell, resetGameState } from './gameState.js';
+import { gameState, isZenMode, invalidateGameSession, setSelectedCell, resetGameState, resetZenState } from './gameState.js';
 import { handleLevelLose, restoreBestScoreAtStart } from './levelOutcomes.js';
 import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
 import { startTimer, stopTimer, pauseTimerForModal } from './timer.js';
@@ -90,7 +90,7 @@ function playLevelTransition(transition, onReady) {
 }
 
 function startCountdownWhenReady() {
-  if (!gameState.timerActive || gameState.levelComplete || gameState.timerMode === 'off') {return;}
+  if (isZenMode() || !gameState.timerActive || gameState.levelComplete || gameState.timerMode === 'off') {return;}
   // Visibility can pause a level even before its countdown interval exists.
   const wasPaused = gameState.timerPaused;
   restartTimerForLevel();
@@ -202,6 +202,7 @@ export function showMenu({ moveFocus = true } = {}) {
   hideElement(dom.confirmHomeModal);
   hideElement(dom.leaderboardModal);
   hideElement(dom.otherTabModal);
+  hideElement(dom.zenSummaryModal);
 
   // Keep the leaderboard table current for when it is next opened.
   renderLeaderboard();
@@ -282,16 +283,34 @@ export function showGameUI() {
   dom.gameBoard.classList.remove('hidden');
   showElement(dom.scoreMovesWrapper);
   showElement(dom.levelDisplay);
-  showElement(dom.movesDisplay);
   showElement(dom.scoreDisplay);
-  if (gameState.timerMode === 'off') {
+  if (isZenMode()) {
+    // Zen shows score and match count only: no timer, moves, lives,
+    // objectives or running total, whatever the Level timer setting says.
+    dom.levelDisplay.textContent = 'Zen mode';
+    hideElement(dom.movesDisplay);
     hideElement(dom.timerDisplay);
+    hideElement(dom.livesDisplay);
+    hideElement(dom.objectiveCounters);
+    hideElement(dom.totalScoreDisplay);
+    if (dom.matchesDisplay) {
+      dom.matchesDisplay.textContent = `Matches: ${gameState.matchCount || 0}`;
+    }
+    showElement(dom.matchesDisplay);
+    showElement(dom.endZenSessionBtn);
   } else {
-    showElement(dom.timerDisplay);
+    showElement(dom.movesDisplay);
+    if (gameState.timerMode === 'off') {
+      hideElement(dom.timerDisplay);
+    } else {
+      showElement(dom.timerDisplay);
+    }
+    showElement(dom.livesDisplay);
+    showElement(dom.objectiveCounters);
+    showElement(dom.totalScoreDisplay);
+    hideElement(dom.matchesDisplay);
+    hideElement(dom.endZenSessionBtn);
   }
-  showElement(dom.livesDisplay);
-  showElement(dom.objectiveCounters);
-  showElement(dom.totalScoreDisplay);
   showElement(dom.homeBtn);
 
   hideElement(dom.restartLevelModal);
@@ -306,9 +325,16 @@ export function hideGameOver() {
 }
 
 export function goHome() {
-  // Auto-save progress before going home
+  // Auto-save progress before going home (a no-op in Zen mode, which is
+  // never saved, so leaving Zen cannot touch level progress).
   autoSaveProgress();
 
+  // Any swap still resolving belongs to the session being left: invalidate
+  // it so its continuation cannot auto-save or resolve a win/lose against
+  // the menu/levels state that replaces it.
+  invalidateGameSession();
+  hideElement(dom.zenSummaryModal);
+  gameState.mode = 'levels';
   gameState.timerActive = false;
   stopTimer(gameState);
 
@@ -351,6 +377,9 @@ function setOtherTabModalState(hasSavedGame) {
 // Called when another tab changes the saved game (the 'storage' event only
 // fires in the other tabs, never in the tab that saved).
 export function handleSavedGameChangedElsewhere() {
+  // Zen sessions are not saved, so a level save from another tab must not
+  // interrupt one.
+  if (isZenMode()) {return;}
   const inLevel = dom.gameBoardContainer &&
     !dom.gameBoardContainer.classList.contains('hidden');
 
@@ -394,6 +423,12 @@ export function handleSavedGameChangedElsewhere() {
 
 export function useThisTab() {
   hideElement(dom.otherTabModal);
+  if (isZenMode()) {
+    // Nothing to re-save and no countdown to resume in Zen mode.
+    gameState.timerActive = true;
+    timerWasActive = false;
+    return;
+  }
   if (gameState.levelComplete) {
     // autoSaveProgress() does nothing once the level is over, so re-save what
     // the result dialog saved. A null save means the game ended (Game Over or
@@ -425,7 +460,7 @@ export function useThisTab() {
 // "Keep this game" resumes the tab and when a modal that had paused the
 // timer closes after the interval was cleared.
 export function restartTimerForLevel() {
-  if (gameState.timerMode === 'off' || gameState.isTransitioning) {return;}
+  if (isZenMode() || gameState.timerMode === 'off' || gameState.isTransitioning) {return;}
   startTimer(
     gameState,
     dom.timerDisplay,
@@ -438,6 +473,10 @@ export function leaveForOtherTab() {
   timerWasActive = false;
   gameState.timerActive = false;
   stopTimer(gameState);
+  // A swap may still be resolving (animation awaits). Invalidate its
+  // session like goHome() does, so its continuation aborts instead of
+  // auto-saving (or resolving a win/lose) over the other tab's save below.
+  invalidateGameSession();
   // Keep the other tab's save: do not auto-save here
   showMenu();
 }
@@ -458,6 +497,9 @@ export function setTimerMode(mode) {
 ----------------------------------- */
 
 export function resetGame() {
+  gameState.mode = 'levels';
+  gameState.matchCount = 0;
+  gameState.longestCombo = 0;
   gameState.level = 1;
   gameState.lives = INITIAL_LIVES;
   gameState.score = 0;
@@ -487,6 +529,8 @@ function getCurrentBoardState() {
 
 
 export function autoSaveProgress() {
+  // Zen sessions are never saved: they must not touch level progress.
+  if (isZenMode()) {return;}
   // Only save if game is active and not at menu
   if (!gameState.levelComplete && gameState.level > 0) {
     const boardState = getCurrentBoardState();
@@ -574,6 +618,74 @@ export function restartGameFromBeginning() {
   startGame();
 }
 
+/* -----------------------------------
+   ZEN MODE
+----------------------------------- */
+
+// Zen is a separate, unending session: no timer (whatever the Level timer
+// setting says), moves, lives or objectives, and nothing is saved, so level
+// progress, lives and Best Score are left exactly as they were.
+export function startZenMode() {
+  if (gameState.isTransitioning) {return false;}
+  hideGameOver();
+  cancelLevelTransition();
+  stopTimer(gameState);
+  gameState.timerPaused = false;
+  gameState.modalTimerPaused = false;
+  setSelectedCell(null);
+
+  resetZenState();
+  showGameUI();
+
+  updateScoreDisplay(dom.scoreDisplay, gameState.score);
+  if (dom.matchesDisplay) {
+    dom.matchesDisplay.textContent = `Matches: ${gameState.matchCount}`;
+  }
+  if (dom.objectiveCounters) {
+    dom.objectiveCounters.innerHTML = '';
+  }
+
+  generateBoard();
+  focusLevelScreen();
+  announce('Zen mode. No timer, moves, lives or objectives. Just enjoy matching.');
+  return true;
+}
+
+// Ends the Zen session at the player's choice and shows its summary.
+// Nothing is saved and no level outcome is recorded.
+export function endZenSession() {
+  if (!isZenMode()) {return;}
+  // A swap may still be resolving (animation awaits). Invalidate its
+  // session now, before snapshotting the summary, so when that promise
+  // resumes it aborts instead of treating the result as a level move
+  // (auto-save / win check) once the player heads Home from the summary.
+  invalidateGameSession();
+  gameState.timerActive = false;
+  stopTimer(gameState);
+
+  if (dom.zenSummaryScore) {
+    dom.zenSummaryScore.textContent = `Score: ${formatScore(gameState.score)}`;
+  }
+  if (dom.zenSummaryMatches) {
+    dom.zenSummaryMatches.textContent = `Matches: ${gameState.matchCount || 0}`;
+  }
+  if (dom.zenSummaryLongestCombo) {
+    dom.zenSummaryLongestCombo.textContent = `Longest combo: ${gameState.longestCombo || 0}`;
+  }
+  showElement(dom.zenSummaryModal);
+  dom.zenSummaryContinueBtn?.focus();
+  announce(`Zen session ended. Score ${formatScore(gameState.score)}, ${gameState.matchCount || 0} matches, longest combo ${gameState.longestCombo || 0}.`);
+}
+
+// Dismisses the Zen summary and carries on with the same session.
+export function hideZenSummary() {
+  hideElement(dom.zenSummaryModal);
+  if (isZenMode()) {
+    gameState.timerActive = true;
+  }
+  dom.endZenSessionBtn?.focus();
+}
+
 export function continueGame() {
   if (gameState.isTransitioning) {return;}
   // A reopened Keep Going dialog owns the focus, so skip the level screen.
@@ -605,6 +717,7 @@ function continueSavedGame() {
 
   // Restore game state
   stopTimer(gameState);
+  gameState.mode = 'levels';
   gameState.timerPaused = false;
   gameState.modalTimerPaused = false;
   gameState.level = savedProgress.level;
@@ -759,6 +872,7 @@ export function startLevel(levelNumber, transition = null) {
 
   cancelLevelTransition();
   stopTimer(gameState);
+  gameState.mode = 'levels';
   gameState.timerPaused = false;
   gameState.modalTimerPaused = false;
   setSelectedCell(null);
@@ -794,6 +908,12 @@ function renderLevel(config) {
 
 export function restartLevel() {
   hideGameOver();
+  if (isZenMode()) {
+    // A Zen session has no level to restart; start a fresh Zen session.
+    startZenMode();
+    hideElement(dom.restartLevelModal);
+    return;
+  }
   startLevel(gameState.level);
   hideElement(dom.restartLevelModal);
 }
@@ -807,7 +927,7 @@ export function nextLevel() {
   // The final level never reaches this function: handleLevelWin() shows
   // the congratulations modal instead of the Level Complete modal, and it
   // owns the end-of-game logic (high score, clearing progress).
-  if (gameState.isTransitioning || gameState.level >= LEVELS.length) {return;}
+  if (isZenMode() || gameState.isTransitioning || gameState.level >= LEVELS.length) {return;}
   
   // A new level gets its own Keep Going offer, even if the level just
   // completed used it.

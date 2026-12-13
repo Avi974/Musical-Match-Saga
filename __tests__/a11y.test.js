@@ -31,6 +31,7 @@ const MODAL_IDS = [
   'confirmHomeModal',
   'confirmRestartGameDialog',
   'otherTabModal',
+  'zenSummaryModal',
 ];
 
 function loadRealPage() {
