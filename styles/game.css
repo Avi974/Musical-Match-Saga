@@ -5,6 +5,17 @@
 
 :root {
   --board-max-width: 420px;
+  --board-gap: 4px;
+  --board-bg: #d8cef2;
+  --tile-border: rgba(45, 27, 105, 0.22);
+  --tile-violin: #f472b6;
+  --tile-piano: #bae6fd;
+  --tile-trumpet: #fef9c3;
+  --tile-drum: #28c788;
+  --tile-saxophone: #747ef5;
+  --tile-musicalnote: #fdba74;
+  --match-clear-duration: 200ms;
+  --tile-drop-duration: 240ms;
 }
 
 /* =========================
@@ -34,27 +45,30 @@
   container-type: size;
   padding: clamp(8px, 2dvh, 30px) 16px clamp(8px, 2dvh, 25px);
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 #gameBoard {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   grid-template-rows: repeat(7, 1fr);
-  gap: 4px;
+  gap: var(--board-gap);
   width: min(90vw, 100cqmin, var(--board-max-width));
   height: min(90vw, 100cqmin, var(--board-max-width));
   margin: 0 auto;
-  padding: 0;
+  padding: 6px;
+  box-sizing: border-box;
   position: relative;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  background-color: #fff;
-  border: 2px solid #d6c8f7;
+  background-color: var(--board-bg);
+  border: 2px solid #b9a8e8;
   border-radius: 22px;
 }
 
 .container.game-active {
+  animation: none;
   border: none;
   display: flex;
   flex-direction: column;
@@ -94,6 +108,7 @@ body:has(.container.game-active) .site-footer {
 }
 
 .cell {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -104,6 +119,7 @@ body:has(.container.game-active) .site-footer {
   touch-action: none;
   cursor: pointer;
   border-radius: 16px;
+  border: 1.5px solid var(--tile-border);
   background-color: #fff;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
@@ -121,24 +137,24 @@ body:has(.container.game-active) .site-footer {
   box-shadow: 0 2px 6px rgba(108, 92, 231, 0.3);
 }
 
-/* Subtle, accessible symbol backgrounds */
+/* Distinct symbol backgrounds spaced in hue and lightness */
 .cell-violin {
-  background: #ffe5ec;
+  background: var(--tile-violin);
 }
 .cell-piano {
-  background: #e5f0ff;
+  background: var(--tile-piano);
 }
 .cell-trumpet {
-  background: #fff9e5;
+  background: var(--tile-trumpet);
 }
 .cell-drum {
-  background: #e5fff0;
+  background: var(--tile-drum);
 }
 .cell-saxophone {
-  background: #f3e5ff;
+  background: var(--tile-saxophone);
 }
 .cell-musicalnote {
-  background: #f0f0ff;
+  background: var(--tile-musicalnote);
 }
 
 .cell.selected {
@@ -171,22 +187,129 @@ body:has(.container.game-active) .site-footer {
 }
 
 .cell.matched {
-  background-color: #8fd3a8;
-  transform: scale(1.15);
-  transition: transform 0.2s, background-color 0.2s;
+  background-color: #bbf7d0;
+  box-shadow: inset 0 0 0 2.5px #15803d;
+  will-change: transform, opacity;
+  animation: tileClear var(--match-clear-duration) ease-in forwards;
+}
+
+.cell.dropping {
+  z-index: 1;
+  will-change: transform;
+  animation: tileDrop var(--tile-drop-duration) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cell.dropping.cell-special {
+  z-index: 2;
+}
+
+.cell.dropping.cell-refill {
+  animation-name: tileRefillDrop;
+}
+
+@keyframes tileClear {
+  0% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes tileDrop {
+  0% {
+    transform: translateY(calc(-1 * var(--fall-rows, 1) * (100% + var(--board-gap))));
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tileRefillDrop {
+  0% {
+    transform: translateY(calc(-1 * var(--fall-rows, 1) * (100% + var(--board-gap))));
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Special pieces: distinct ring, glow, and non-screen-reader badge */
+.cell-special {
+  z-index: 1;
+}
+
+.cell-special::before {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.7em;
+  font-weight: 700;
+  line-height: 1.35em;
+  text-align: center;
+  pointer-events: none;
+}
+
+.cell-special-row-clear {
+  box-shadow: inset 0 0 0 2.5px #2d1b69, 0 0 8px rgba(45, 27, 105, 0.4);
+}
+
+.cell-special-row-clear::before {
+  content: "↔";
+  content: "↔" / "";
+  background: #2d1b69;
+  border: 1.5px solid #fff;
+}
+
+.cell-special-col-clear {
+  box-shadow: inset 0 0 0 2.5px #065f46, 0 0 8px rgba(6, 95, 70, 0.4);
+}
+
+.cell-special-col-clear::before {
+  content: "↕";
+  content: "↕" / "";
+  background: #065f46;
+  border: 1.5px solid #fff;
+}
+
+.cell-special-color-bomb {
+  background: radial-gradient(circle, #fffbe6 0%, #fde68a 100%);
+  box-shadow: inset 0 0 0 2.5px #b45309, 0 0 12px rgba(245, 158, 11, 0.55);
+}
+
+.cell-special-color-bomb::before {
+  content: "★";
+  content: "★" / "";
+  background: #b45309;
+  border: 1.5px solid #fff;
+}
+
+.cell.selected.cell-special {
+  box-shadow: inset 0 0 0 3px #2d1b69, 0 0 10px rgba(45, 27, 105, 0.35);
 }
 
 .cell:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 3px solid #2d1b69;
   outline-offset: 2px;
   z-index: 2;
-  box-shadow: 0 0 0 3px #ede7fa;
+  box-shadow: 0 0 0 3px #fff;
 }
 
 /* Keep the selection ring when the tile also has the keyboard focus ring.
    Focus is drawn outside the tile, selection inside it. */
 .cell.selected:focus-visible {
-  box-shadow: inset 0 0 0 3px #2d1b69, 0 0 0 3px #ede7fa;
+  box-shadow: inset 0 0 0 3px #2d1b69, 0 0 0 3px #fff;
 }
 
 /* Forced colours drop backgrounds and box shadows, so show the selection
@@ -205,6 +328,30 @@ body:has(.container.game-active) .site-footer {
   .cell.selected:focus-visible {
     outline-offset: 2px;
     border: 3px solid Highlight;
+  }
+
+  .cell-special {
+    border: 2px dashed CanvasText;
+  }
+
+  .cell-special::before {
+    background: CanvasText;
+    color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell.matched {
+    animation: none !important;
+    transform: none;
+    opacity: 1;
+  }
+
+  .cell.dropping,
+  .cell.dropping.cell-refill {
+    animation: none !important;
+    transform: none;
+    opacity: 1;
   }
 }
 
@@ -243,6 +390,8 @@ body:has(.container.game-active) .site-footer {
    ========================= */
 
 #score-moves-wrapper {
+  position: relative;
+  z-index: 3;
   width: 100%;
   padding: 10px 10px 8px;
   box-sizing: border-box;
@@ -591,5 +740,35 @@ body:has(.container.game-active) .site-footer {
   #gameBoard {
     width: min(90vw, 100cqmin, var(--board-max-width));
     height: min(90vw, 100cqmin, var(--board-max-width));
+  }
+}
+
+/* Screen and level transitions */
+#game-board-container.game-entering,
+#gameBoard.level-entering {
+  animation: levelScreenFade 300ms ease-out both;
+  pointer-events: none;
+}
+
+#gameBoard.level-entering .cell {
+  animation: levelTileArrival 180ms ease-out both;
+  animation-delay: var(--level-tile-delay, 0ms);
+}
+
+@keyframes levelScreenFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes levelTileArrival {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #game-board-container.game-entering,
+  #gameBoard.level-entering,
+  #gameBoard.level-entering .cell {
+    animation: none;
   }
 }

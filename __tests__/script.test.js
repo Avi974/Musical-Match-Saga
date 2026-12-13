@@ -1,3 +1,4 @@
+
 // script.test.js - Tests for the entry point, src/script.js (#163)
 //
 // Loads the real index.html body, mocks gameController.js, then starts
@@ -10,6 +11,7 @@ import path from 'path';
 import { canSave } from '../src/storage.js';
 import { gameState } from '../src/gameState.js';
 import * as timer from '../src/timer.js';
+import { KEEP_GOING_MOVES } from '../src/constants.js';
 
 jest.mock('../src/storage.js', () => ({
   ...jest.requireActual('../src/storage.js'),
@@ -26,10 +28,13 @@ jest.mock('../src/gameController.js', () => ({
   goHome: jest.fn(),
   restartGameFromBeginning: jest.fn(),
   handleSavedGameChangedElsewhere: jest.fn(),
+  showLeaderboard: jest.fn(),
+  hideLeaderboard: jest.fn(),
   setTimerMode: jest.fn(),
   useThisTab: jest.fn(),
   leaveForOtherTab: jest.fn(),
   restartTimerForLevel: jest.fn(),
+  autoSaveProgress: jest.fn(),
 }));
 
 let gc;
@@ -70,7 +75,11 @@ describe('index.html initial state', () => {
     const homeTop = initialDocument.querySelector('.home-top');
     const homeBottom = initialDocument.querySelector('.home-bottom');
     const noscript = initialDocument.querySelector('noscript');
-    const noscriptStyle = initialDocument.querySelector('noscript style');
+    const noscriptStylesheet = initialDocument.querySelector('noscript link[rel="stylesheet"]');
+    const noscriptCss = fs.readFileSync(
+      path.resolve(__dirname, '..', 'styles/noscript.css'),
+      'utf8'
+    );
 
     expect(container.classList.contains('home-active')).toBe(true);
     expect(container.classList.contains('game-active')).toBe(false);
@@ -79,8 +88,10 @@ describe('index.html initial state', () => {
     expect(initialDocument.getElementById('highScoreDisplay').classList.contains('hidden')).toBe(false);
     expect(initialDocument.getElementById('highestLevelDisplay').classList.contains('hidden')).toBe(false);
     expect(noscript.textContent).toContain('Musical Match Saga needs JavaScript');
-    expect(noscriptStyle).not.toBeNull();
-    expect(noscriptStyle.textContent).toMatch(/\.menu\b[\s\S]*display:\s*none/);
+    expect(noscriptStylesheet?.getAttribute('href')).toBe('styles/noscript.css');
+    expect(noscriptCss).toMatch(/\.home-bottom[\s\S]*\.menu[\s\S]*display:\s*none/);
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+    expect(html).not.toMatch(/<style(?:\s|>)/i);
   });
 });
 
@@ -89,19 +100,24 @@ describe('script.js entry point', () => {
 
   beforeAll(async () => {
     loadRealPage();
+
     // jsdom renders <dialog>, but does not implement its open/close methods.
     const dialog = byId('confirmRestartGameDialog');
     if (dialog) {
-      dialog.showModal = () => { dialog.open = true; };
+      dialog.showModal = () => {
+        dialog.open = true;
+      };
       dialog.close = (value = '') => {
         dialog.open = false;
         dialog.returnValue = value;
         dialog.dispatchEvent(new Event('close'));
       };
     }
+
     gc = await import('../src/gameController.js');
     await import('../src/script.js');
     document.dispatchEvent(new Event('DOMContentLoaded'));
+
     initCalls.showMenu = gc.showMenu.mock.calls.length;
     initCalls.setTimerModeArgs = gc.setTimerMode.mock.calls.map((call) => call[0]);
   });
@@ -120,6 +136,7 @@ describe('script.js entry point', () => {
   test('Play starts a game and Continue continues one', () => {
     byId('playBtn').click();
     expect(gc.startGame).toHaveBeenCalledTimes(1);
+
     byId('continueBtn').click();
     expect(gc.continueGame).toHaveBeenCalledTimes(1);
   });
@@ -128,14 +145,17 @@ describe('script.js entry point', () => {
     const trigger = byId('restartGameBtn');
     trigger.classList.remove('hidden');
     trigger.click();
+
     expect(gc.restartGameFromBeginning).not.toHaveBeenCalled();
 
     const dialog = byId('confirmRestartGameDialog');
     const cancel = byId('keepProgressBtn');
+
     expect(dialog.open).toBe(true);
     expect(document.activeElement).toBe(cancel);
 
     cancel.click();
+
     expect(dialog.open).toBe(false);
     expect(gc.restartGameFromBeginning).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(trigger);
@@ -144,15 +164,37 @@ describe('script.js entry point', () => {
   test('only Start again restarts the game from the beginning', () => {
     byId('restartGameBtn').click();
     byId('startAgainBtn').click();
+
     expect(byId('confirmRestartGameDialog').open).toBe(false);
     expect(gc.restartGameFromBeginning).toHaveBeenCalledTimes(1);
   });
 
   test('How to Play opens its modal and the close button hides it', () => {
     byId('howToPlayBtn').click();
+
     expect(isHidden('howToPlayModal')).toBe(false);
+
     byId('closeHowToPlay').click();
+
     expect(isHidden('howToPlayModal')).toBe(true);
+  });
+
+  test('Leaderboard button opens its dialog, and close and Escape hide it', () => {
+    byId('leaderboardBtn').click();
+    expect(gc.showLeaderboard).toHaveBeenCalledTimes(1);
+
+    byId('closeLeaderboard').click();
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(1);
+
+    byId('leaderboardModal').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(2);
+
+    byId('leaderboardModal').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    expect(gc.hideLeaderboard).toHaveBeenCalledTimes(2);
   });
 
   test('restart modal buttons restart the level or hide the modal', () => {
@@ -188,13 +230,50 @@ describe('script.js entry point', () => {
     expect(gc.showMenu).toHaveBeenCalledTimes(1);
   });
 
+  test('Keep Going adds the configured moves and saves the current board', () => {
+    gameState.movesLeft = 0;
+    gameState.keepGoingUsed = false;
+    gameState.levelComplete = false;
+    gameState.modalWasRunning = false;
+
+    byId('keepGoingModal').classList.remove('hidden');
+    byId('keepGoingKeepBtn').click();
+
+    expect(gameState.movesLeft).toBe(KEEP_GOING_MOVES);
+    expect(gameState.keepGoingUsed).toBe(true);
+    expect(isHidden('keepGoingModal')).toBe(true);
+    expect(gc.autoSaveProgress).toHaveBeenCalledTimes(1);
+  });
+
+  test('End the Level hides Keep Going modal, loses one life, and shows restart modal', async () => {
+    gameState.lives = 3;
+    gameState.levelComplete = false;
+    gameState.timerActive = false;
+    gameState.keepGoingUsed = false;
+    gameState.modalWasRunning = false;
+
+    byId('keepGoingModal').classList.remove('hidden');
+
+    byId('keepGoingEndBtn').click();
+
+    // Wait for the dynamically imported level outcome handler.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(isHidden('keepGoingModal')).toBe(true);
+    expect(gameState.lives).toBe(2);
+    expect(gameState.levelComplete).toBe(true);
+    expect(isHidden('restartLevelModal')).toBe(false);
+  });
+
   test('congratulations modal buttons play again or go to the menu', () => {
     byId('congratsModal').classList.remove('hidden');
     byId('congratsPlayAgainBtn').click();
+
     expect(isHidden('congratsModal')).toBe(true);
     expect(gc.startGame).toHaveBeenCalledTimes(1);
 
     byId('congratsHomeBtn').click();
+
     expect(isHidden('congratsModal')).toBe(true);
     expect(gc.showMenu).toHaveBeenCalledTimes(1);
   });
@@ -202,6 +281,7 @@ describe('script.js entry point', () => {
   test('other tab modal buttons pick a tab', () => {
     byId('otherTabUseThisBtn').click();
     expect(gc.useThisTab).toHaveBeenCalledTimes(1);
+
     byId('otherTabGoHomeBtn').click();
     expect(gc.leaveForOtherTab).toHaveBeenCalledTimes(1);
   });
@@ -210,11 +290,13 @@ describe('script.js entry point', () => {
     const select = byId('timerModeSelect');
     select.value = 'extra';
     select.dispatchEvent(new Event('change'));
+
     expect(gc.setTimerMode).toHaveBeenCalledWith('extra');
   });
 
   test('Home goes straight home when the board is not showing', () => {
     byId('homeBtn').click();
+
     expect(gc.goHome).toHaveBeenCalledTimes(1);
     expect(isHidden('confirmHomeModal')).toBe(true);
   });
@@ -222,12 +304,15 @@ describe('script.js entry point', () => {
   test('Home asks first while a game is showing, and Cancel backs out', () => {
     byId('game-board-container').classList.remove('hidden');
     byId('homeBtn').click();
+
     expect(isHidden('confirmHomeModal')).toBe(false);
     expect(gc.goHome).not.toHaveBeenCalled();
 
     byId('cancelHomeBtn').click();
+
     expect(isHidden('confirmHomeModal')).toBe(true);
     expect(gc.goHome).not.toHaveBeenCalled();
+
     byId('game-board-container').classList.add('hidden');
   });
 
@@ -235,8 +320,10 @@ describe('script.js entry point', () => {
     byId('game-board-container').classList.remove('hidden');
     byId('homeBtn').click();
     byId('confirmHomeBtn').click();
+
     expect(gc.goHome).toHaveBeenCalledTimes(1);
     expect(isHidden('confirmHomeModal')).toBe(true);
+
     byId('game-board-container').classList.add('hidden');
   });
 
@@ -244,7 +331,10 @@ describe('script.js entry point', () => {
     canSave.mockReturnValue(false);
     byId('game-board-container').classList.remove('hidden');
     byId('homeBtn').click();
-    expect(byId('confirmHomeText').textContent).toBe("Your browser is blocking storage, so your progress won't be saved.");
+
+    expect(byId('confirmHomeText').textContent).toBe(
+      "Your browser is blocking storage, so your progress won't be saved."
+    );
     expect(byId('confirmHomeBtn').textContent).toBe('Go home');
 
     byId('cancelHomeBtn').click();
@@ -255,7 +345,10 @@ describe('script.js entry point', () => {
     canSave.mockReturnValue(true);
     byId('game-board-container').classList.remove('hidden');
     byId('homeBtn').click();
-    expect(byId('confirmHomeText').textContent).toBe("We'll save your progress so you can carry on later.");
+
+    expect(byId('confirmHomeText').textContent).toBe(
+      "We'll save your progress so you can carry on later."
+    );
     expect(byId('confirmHomeBtn').textContent).toBe('Save and go home');
 
     byId('cancelHomeBtn').click();
@@ -267,13 +360,20 @@ describe('script.js entry point', () => {
 
     canSave.mockReturnValue(false);
     byId('homeBtn').click();
-    expect(byId('confirmHomeText').textContent).toBe("Your browser is blocking storage, so your progress won't be saved.");
+
+    expect(byId('confirmHomeText').textContent).toBe(
+      "Your browser is blocking storage, so your progress won't be saved."
+    );
     expect(byId('confirmHomeBtn').textContent).toBe('Go home');
+
     byId('cancelHomeBtn').click();
 
     canSave.mockReturnValue(true);
     byId('homeBtn').click();
-    expect(byId('confirmHomeText').textContent).toBe("We'll save your progress so you can carry on later.");
+
+    expect(byId('confirmHomeText').textContent).toBe(
+      "We'll save your progress so you can carry on later."
+    );
     expect(byId('confirmHomeBtn').textContent).toBe('Save and go home');
 
     byId('cancelHomeBtn').click();
@@ -318,6 +418,7 @@ describe('script.js entry point', () => {
       gameState.levelComplete = false;
       gameState.timerActive = true;
       gameState.timer = 15;
+
       timer.startTimer(gameState, byId('timerDisplay'), jest.fn());
 
       jest.advanceTimersByTime(2000);
@@ -325,6 +426,7 @@ describe('script.js entry point', () => {
 
       setDocumentHidden(true);
       jest.advanceTimersByTime(10000);
+
       expect(gameState.timer).toBe(13);
       expect(byId('timerDisplay').textContent).toBe('Time: 13s');
 
@@ -332,6 +434,7 @@ describe('script.js entry point', () => {
       expect(gameState.timer).toBe(13);
 
       jest.advanceTimersByTime(1000);
+
       expect(gameState.timer).toBe(12);
       expect(byId('timerDisplay').textContent).toBe('Time: 12s');
     });
@@ -339,6 +442,7 @@ describe('script.js entry point', () => {
     test('on the home screen, hiding and showing the tab does nothing', () => {
       const pauseSpy = jest.spyOn(timer, 'pauseTimer');
       const resumeSpy = jest.spyOn(timer, 'resumeTimer');
+
       try {
         byId('game-board-container').classList.add('hidden');
         gameState.levelComplete = false;
@@ -348,6 +452,7 @@ describe('script.js entry point', () => {
 
         setDocumentHidden(true);
         jest.advanceTimersByTime(5000);
+
         expect(pauseSpy).not.toHaveBeenCalled();
         expect(gameState.timerPaused).toBe(false);
         expect(gameState.timerActive).toBe(false);
@@ -355,6 +460,7 @@ describe('script.js entry point', () => {
 
         setDocumentHidden(false);
         jest.advanceTimersByTime(5000);
+
         expect(resumeSpy).not.toHaveBeenCalled();
         expect(gameState.timerPaused).toBe(false);
         expect(gameState.timerActive).toBe(false);
@@ -370,6 +476,7 @@ describe('script.js entry point', () => {
       gameState.levelComplete = false;
       gameState.timerActive = true;
       gameState.timer = 15;
+
       timer.startTimer(gameState, byId('timerDisplay'), jest.fn());
 
       setDocumentHidden(true);
@@ -377,6 +484,7 @@ describe('script.js entry point', () => {
 
       gameState.levelComplete = true;
       setDocumentHidden(false);
+
       expect(gameState.timerPaused).toBe(true);
 
       jest.advanceTimersByTime(5000);
@@ -388,47 +496,56 @@ describe('script.js entry point', () => {
       gameState.levelComplete = false;
       gameState.timerActive = true;
       gameState.timer = 15;
+
       timer.startTimer(gameState, byId('timerDisplay'), jest.fn());
 
       // Opening the Home confirmation dialog pauses the timer via pauseTimerForModal.
       byId('homeBtn').click();
+
       expect(isHidden('confirmHomeModal')).toBe(false);
       expect(gameState.timerActive).toBe(false);
 
       setDocumentHidden(true);
       jest.advanceTimersByTime(5000);
+
       expect(gameState.timer).toBe(15);
       expect(gameState.timerActive).toBe(false);
       expect(gameState.timerPaused).toBe(false);
 
       setDocumentHidden(false);
       jest.advanceTimersByTime(5000);
+
       expect(gameState.timer).toBe(15);
       expect(gameState.timerActive).toBe(false);
 
       // Closing the dialog resumes the timer.
       byId('cancelHomeBtn').click();
       jest.advanceTimersByTime(1000);
+
       expect(gameState.timer).toBe(14);
     });
 
     test('closing the Home window after an other-tab change restarts the cleared interval', () => {
       jest.useFakeTimers();
+
       try {
         byId('game-board-container').classList.remove('hidden');
         gameState.levelComplete = false;
         gameState.timerActive = true;
         gameState.timer = 15;
+
         timer.startTimer(gameState, byId('timerDisplay'), jest.fn());
 
         // Home pauses the countdown; the other-tab handler then stops the interval.
         byId('homeBtn').click();
         expect(gameState.modalTimerPaused).toBe(true);
+
         timer.stopTimer(gameState);
 
         // Closing the Home window must hand control back to the controller,
         // which starts the interval again.
         byId('cancelHomeBtn').click();
+
         expect(gc.restartTimerForLevel).toHaveBeenCalledTimes(1);
         expect(gameState.timerActive).toBe(true);
         expect(gameState.modalTimerPaused).toBe(false);

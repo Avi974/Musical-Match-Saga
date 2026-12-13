@@ -6,6 +6,7 @@ export const continueButton = document.getElementById('continueBtn');
 export const continueDetail = document.getElementById('continueDetail');
 export const restartGameBtn = document.getElementById('restartGameBtn');
 export const howToPlayBtn = document.getElementById('howToPlayBtn');
+export const leaderboardBtn = document.getElementById('leaderboardBtn');
 export const homeBtn = document.getElementById('homeBtn');
 export const container = document.querySelector('.container');
 export const heading = document.querySelector('h1');
@@ -44,6 +45,19 @@ export const nextLevelHomeBtn = document.getElementById('nextLevelHomeBtn');
 export const howToPlayModal = document.getElementById('howToPlayModal');
 export const closeHowToPlay = document.getElementById('closeHowToPlay');
 
+// Achievements modal
+export const achievementsBtn = document.getElementById('achievementsBtn');
+export const achievementsModal = document.getElementById('achievementsModal');
+export const achievementsList = document.getElementById('achievementsList');
+export const closeAchievementsBtn = document.getElementById('closeAchievementsBtn');
+
+// Leaderboard modal
+export const leaderboardModal = document.getElementById('leaderboardModal');
+export const closeLeaderboard = document.getElementById('closeLeaderboard');
+export const leaderboardTable = document.getElementById('leaderboardTable');
+export const leaderboardBody = document.getElementById('leaderboardBody');
+export const leaderboardEmpty = document.getElementById('leaderboardEmpty');
+
 // Game over modal
 export const gameOverModal = document.getElementById('gameOverModal');
 export const gameOverPlayAgainBtn = document.getElementById('gameOverPlayAgainBtn');
@@ -54,6 +68,11 @@ export const congratsModal = document.getElementById('congratsModal');
 export const congratsFinalScore = document.getElementById('congratsFinalScore');
 export const congratsPlayAgainBtn = document.getElementById('congratsPlayAgainBtn');
 export const congratsHomeBtn = document.getElementById('congratsHomeBtn');
+
+// Keep going modal
+export const keepGoingModal = document.getElementById('keepGoingModal');
+export const keepGoingKeepBtn = document.getElementById('keepGoingKeepBtn');
+export const keepGoingEndBtn = document.getElementById('keepGoingEndBtn');
 
 // Confirm home modal
 export const confirmHomeModal = document.getElementById('confirmHomeModal');

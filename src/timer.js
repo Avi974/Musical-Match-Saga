@@ -20,7 +20,7 @@ export function startTimer(gameState, timerDisplay, handleLevelLose) {
   }
 
   gameState.timerInterval = setInterval(() => {
-    if (!gameState.timerActive || gameState.timerPaused || gameState.modalTimerPaused) return;
+    if (!gameState.timerActive || gameState.timerPaused || gameState.modalTimerPaused) {return;}
 
     gameState.timer = Math.max(0, gameState.timer - 1);
     updateTimerDisplay(timerDisplay, gameState.timer);
@@ -81,11 +81,11 @@ export function resumeTimerAfterModal(gameState, wasRunning, restart) {
 // and restores timerActive (modals, other-tab changes) is not affected.
 // Returns whether a running countdown was paused.
 export function pauseTimer(gameState) {
-  const running = gameState.timerInterval !== null &&
+  const running = (gameState.timerInterval !== null || (gameState.isTransitioning && gameState.timerMode !== 'off')) &&
     gameState.timerActive &&
     !gameState.levelComplete &&
     !gameState.timerPaused;
-  if (running) gameState.timerPaused = true;
+  if (running) {gameState.timerPaused = true;}
   return running;
 }
 

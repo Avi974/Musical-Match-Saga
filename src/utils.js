@@ -1,6 +1,17 @@
 // utils.js - General utility functions
 
 /**
+ * Reports whether the player has asked for reduced motion.
+ * Safe in environments without window or matchMedia.
+ * @returns {boolean}
+ */
+export function prefersReducedMotion() {
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
  * Formats a score with thousands separators, using a fixed locale so it looks
  * the same for every player.
  * @param {number} n
@@ -31,7 +42,7 @@ export function hideElement(element) {
  */
 export function announce(message) {
   const announcer = document.getElementById('sr-announcer');
-  if (!announcer || !message) return;
+  if (!announcer || !message) {return;}
   announcer.textContent = '';
   // Force a reflow/microtask so identical consecutive messages re-announce.
   window.setTimeout(() => {

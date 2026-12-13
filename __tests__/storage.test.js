@@ -5,6 +5,7 @@ import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES } from '../src/constants.js';
 import {
   STORAGE_KEY,
   BACKUP_KEY,
+  readStore,
   getHighScore,
   saveHighScore,
   getHighestLevel,
@@ -18,7 +19,11 @@ import {
   isValidBoardState,
   isValidSaveExceptBoard,
   getTimerMode,
-  saveTimerMode
+  saveTimerMode,
+  getLeaderboard,
+  addLeaderboardEntry,
+  LEADERBOARD_KEY,
+  LEADERBOARD_LIMIT
 } from '../src/storage.js';
 
 describe('storage.js', () => {
@@ -155,6 +160,32 @@ describe('storage.js', () => {
     expect(loadGameProgress()).toBeNull();
   });
 
+  test('loadGameProgress converts an old save with xLeft objective keys', () => {
+    localStorage.setItem('musicalMatchSaga', JSON.stringify({
+      savedProgress: {
+        level: 1,
+        lives: 3,
+        score: 10,
+        totalScore: 10,
+        movesLeft: 8,
+        timer: 20,
+        objectives: { violinLeft: 2, pianoLeft: 0 },
+        boardState: []
+      }
+    }));
+
+    const loaded = loadGameProgress();
+    expect(loaded.objectivesLeft).toEqual({ violin: 2, piano: 0 });
+  });
+
+  test('loadGameProgress ignores a save from an unknown future version', () => {
+    localStorage.setItem('musicalMatchSaga', JSON.stringify({
+      savedProgress: { version: 99, level: 1 }
+    }));
+
+    expect(loadGameProgress()).toBeNull();
+  });
+
   test('saveGameProgress persists gameState fields, boardState, and objective counters', () => {
     const gameState = {
       level: 3,
@@ -163,8 +194,7 @@ describe('storage.js', () => {
       totalScore: 640,
       movesLeft: 8,
       timer: 20,
-      violinLeft: 2,
-      pianoLeft: 0
+      objectivesLeft: { violin: 2, piano: 0 }
     };
     const boardState = [['🎻', '🎹'], ['', '🥁']];
 
@@ -178,8 +208,68 @@ describe('storage.js', () => {
     expect(loaded.movesLeft).toBe(8);
     expect(loaded.timer).toBe(20);
     expect(loaded.boardState).toEqual(boardState);
-    // movesLeft is excluded from objectives despite ending in "Left".
-    expect(loaded.objectives).toEqual({ violinLeft: 2, pianoLeft: 0 });
+    expect(loaded.objectivesLeft).toEqual({ violin: 2, piano: 0 });
+  });
+
+  test('saveLevelStart writes the best-score baseline it is given, in the same save', () => {
+    expect(saveLevelStart(2, 3, 500, 'normal', { bestScoreAtStart: 900 })).toBe(true);
+
+    const loaded = loadGameProgress();
+    expect(loaded.level).toBe(2);
+    expect(loaded.lives).toBe(3);
+    expect(loaded.totalScore).toBe(500);
+    expect(loaded.keepGoingUsed).toBe(false);
+    expect(loaded.bestScoreAtStart).toBe(900);
+    expect(loaded.boardState).toEqual([]);
+  });
+
+  test('saveLevelStart writes the level start and the baseline in a single storage write', () => {
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
+
+    expect(saveLevelStart(1, 3, 100, 'normal', { keepGoingUsed: true, bestScoreAtStart: 42 })).toBe(true);
+
+    const writes = setItemSpy.mock.calls.filter(([key]) => key === 'musicalMatchSaga');
+    expect(writes).toHaveLength(1);
+    const saved = JSON.parse(writes[0][1]);
+    expect(saved.savedProgress.keepGoingUsed).toBe(true);
+    expect(saved.savedProgress.bestScoreAtStart).toBe(42);
+    setItemSpy.mockRestore();
+  });
+
+  test('saveLevelStart also writes the baseline given as a trailing positional argument', () => {
+    expect(saveLevelStart(1, 2, 200, 'normal', true, 700)).toBe(true);
+
+    const loaded = loadGameProgress();
+    expect(loaded.keepGoingUsed).toBe(true);
+    expect(loaded.bestScoreAtStart).toBe(700);
+  });
+
+  test('saveLevelStart without a baseline leaves the field absent on a fresh save', () => {
+    expect(saveLevelStart(1, 3, 0, 'normal')).toBe(true);
+
+    expect(loadGameProgress()).not.toHaveProperty('bestScoreAtStart');
+  });
+
+  test('saveLevelStart without a baseline keeps the baseline already stored', () => {
+    saveLevelStart(1, 3, 100, 'normal', { bestScoreAtStart: 900 });
+
+    // The zero-move repair in continueSavedGame() re-saves the level start;
+    // that path passes the saved baseline explicitly, and a caller that
+    // gives none must not drop the game's baseline either.
+    saveLevelStart(1, 2, 100, 'normal', { keepGoingUsed: true });
+
+    expect(loadGameProgress().bestScoreAtStart).toBe(900);
+  });
+
+  test('saveGameProgress with an explicit baseline replaces the stored one', () => {
+    saveLevelStart(1, 3, 100, 'normal', { bestScoreAtStart: 900 });
+
+    saveGameProgress(
+      { level: 2, lives: 3, score: 0, totalScore: 100, movesLeft: 10, timer: 30, bestScoreAtStart: 300 },
+      []
+    );
+
+    expect(loadGameProgress().bestScoreAtStart).toBe(300);
   });
 
   test('clearGameProgress removes savedProgress but preserves high score and highest level', () => {
@@ -254,11 +344,37 @@ describe('storage.js', () => {
       };
     };
 
-    test('accepts a good save, including empty cells', () => {
+    test('accepts a good save, including empty cells and special tile objects', () => {
       expect(isValidSave(goodSave())).toBe(true);
       const save = goodSave();
       save.boardState[2][2] = '';
+      save.boardState[0][0] = { symbol: '🎻', special: 'row-clear' };
+      save.boardState[0][1] = { symbol: '🎹', special: null };
       expect(isValidSave(save)).toBe(true);
+    });
+
+    test('rejects an empty tile that has a special', () => {
+      const save = goodSave();
+      save.boardState[0][0] = { symbol: '', special: 'row-clear' };
+      expect(isValidBoardState(save.boardState)).toBe(false);
+      expect(isValidSave(save)).toBe(false);
+    });
+
+    test('rejects tile objects with unknown symbol or unknown special', () => {
+      const badSymbol = goodSave();
+      badSymbol.boardState[0][0] = { symbol: 'X', special: null };
+      expect(isValidBoardState(badSymbol.boardState)).toBe(false);
+
+      const badSpecial = goodSave();
+      badSpecial.boardState[0][0] = { symbol: '🎻', special: 'mega-bomb' };
+      expect(isValidBoardState(badSpecial.boardState)).toBe(false);
+    });
+
+    test('rejects an empty tile object that has a special', () => {
+      const save = goodSave();
+      save.boardState[0][0] = { symbol: '', special: 'row-clear' };
+      expect(isValidBoardState(save.boardState)).toBe(false);
+      expect(isValidSave(save)).toBe(false);
     });
 
     test('rejects things that are not saves', () => {
@@ -383,7 +499,7 @@ describe('storage.js', () => {
       expect(warnSpy).toHaveBeenCalledTimes(2);
     });
 
-    test('keeps an existing backup when damaged data is overwritten again', () => {
+    test('keeps an existing backup silently when damaged data is overwritten again', () => {
       const firstDamaged = '{"highScore": 12';
       const newerDamaged = '{"highScore": 99';
       localStorage.setItem(BACKUP_KEY, firstDamaged);
@@ -393,7 +509,53 @@ describe('storage.js', () => {
       expect(saveHighScore(50)).toEqual({ isNewBest: true, saved: true });
       expect(localStorage.getItem(BACKUP_KEY)).toBe(firstDamaged);
       expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toEqual({ highScore: 50 });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    test('warns once and preserves the backup across repeated primary-write failures', () => {
+      const damaged = '{"highScore": 12';
+      localStorage.setItem(STORAGE_KEY, damaged);
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const originalSetItem = Storage.prototype.setItem;
+
+      const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+        if (key === STORAGE_KEY) {
+          throw new Error('quota exceeded');
+        }
+        return originalSetItem.call(this, key, value);
+      });
+
+      expect(
+        saveGameProgress({ level: 1, lives: 5, score: 10, totalScore: 10, movesLeft: 14, timer: 60 }, [])
+      ).toBe(false);
+      expect(localStorage.getItem(BACKUP_KEY)).toBe(damaged);
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(damaged);
       expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0].join(' ')).toContain('musicalMatchSaga.backup');
+      expect(warnSpy.mock.calls[0].join(' ')).not.toContain('12');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+
+      // Subsequent primary-write retries do not rewrite the backup or emit extra warnings.
+      expect(
+        saveGameProgress({ level: 1, lives: 5, score: 20, totalScore: 20, movesLeft: 13, timer: 58 }, [])
+      ).toBe(false);
+      expect(saveHighScore(50)).toEqual({ isNewBest: true, saved: false });
+      expect(saveHighestLevel(2)).toEqual({ updated: true, saved: false });
+
+      expect(localStorage.getItem(BACKUP_KEY)).toBe(damaged);
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(damaged);
+      expect(setItemSpy.mock.calls.filter(([key]) => key === BACKUP_KEY)).toHaveLength(1);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).toHaveBeenCalledTimes(4);
+    });
+
+    test('readStore returns plain object data when exported for callers', () => {
+      expect(readStore()).toEqual({});
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ highScore: 42 }));
+      expect(readStore()).toEqual({ highScore: 42 });
+      localStorage.setItem(STORAGE_KEY, '{"highScore": 12');
+      expect(readStore()).toEqual({});
     });
 
     test('does not write a backup or warn for good data, missing storage, or valid non-object JSON', () => {
@@ -495,6 +657,145 @@ describe('storage.js', () => {
       expect(localStorage.getItem(BACKUP_KEY)).toBeNull();
       expect(warnSpy).not.toHaveBeenCalled();
       expect(errorSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('leaderboard', () => {
+    const entry = (overrides = {}) => ({
+      score: 100,
+      level: 3,
+      date: 1733000000000,
+      timerMode: 'normal',
+      ...overrides
+    });
+
+    test('starts empty and uses its own key', () => {
+      expect(LEADERBOARD_KEY).toBe('musicalMatchSaga.leaderboard');
+      expect(getLeaderboard()).toEqual([]);
+      expect(addLeaderboardEntry(entry())).toEqual({ rank: 1, saved: true });
+      expect(JSON.parse(localStorage.getItem(LEADERBOARD_KEY))).toEqual([entry()]);
+      // The game save itself is untouched by adding an entry.
+      expect(localStorage.getItem('musicalMatchSaga')).toBeNull();
+    });
+
+    test('adds entries in score order and reports the rank', () => {
+      expect(addLeaderboardEntry(entry({ score: 300, date: 1 }))).toEqual({ rank: 1, saved: true });
+      expect(addLeaderboardEntry(entry({ score: 100, date: 2 }))).toEqual({ rank: 2, saved: true });
+      expect(addLeaderboardEntry(entry({ score: 200, date: 3 }))).toEqual({ rank: 2, saved: true });
+      expect(getLeaderboard().map((e) => e.score)).toEqual([300, 200, 100]);
+    });
+
+    test('puts the newer game first when scores are equal', () => {
+      addLeaderboardEntry(entry({ score: 100, date: 10, level: 2 }));
+      addLeaderboardEntry(entry({ score: 100, date: 20, level: 5 }));
+      expect(getLeaderboard().map((e) => e.level)).toEqual([5, 2]);
+    });
+
+    test('keeps only the top 10 and reports no rank beyond that', () => {
+      for (let i = 0; i < LEADERBOARD_LIMIT + 3; i += 1) {
+        addLeaderboardEntry(entry({ score: 100 + i, date: i }));
+      }
+      const board = getLeaderboard();
+      expect(board).toHaveLength(LEADERBOARD_LIMIT);
+      expect(board[0].score).toBe(100 + LEADERBOARD_LIMIT + 2);
+      expect(board[board.length - 1].score).toBe(103);
+      expect(addLeaderboardEntry(entry({ score: 1, date: 9999 }))).toEqual({ rank: null, saved: true });
+      expect(getLeaderboard()).toHaveLength(LEADERBOARD_LIMIT);
+    });
+
+    test.each([
+      ['a missing entry', null],
+      ['a string', 'game'],
+      ['an array', []],
+      ['a fractional score', entry({ score: 12.5 })],
+      ['a negative score', entry({ score: -1 })],
+      ['a string score', entry({ score: '100' })],
+      ['level 0', entry({ level: 0 })],
+      ['a level above the last level', entry({ level: LEVELS.length + 1 })],
+      ['a fractional level', entry({ level: 2.5 })],
+      ['a negative date', entry({ date: -1 })],
+      ['a missing date', { score: 100, level: 3, timerMode: 'normal' }],
+      ['an unknown timer mode', entry({ timerMode: 'fast' })],
+      ['a missing timer mode', { score: 100, level: 3, date: 1 }]
+    ])('ignores %s when adding', (_name, bad) => {
+      expect(addLeaderboardEntry(bad)).toEqual({ rank: null, saved: true });
+      expect(getLeaderboard()).toEqual([]);
+    });
+
+    test('keeps only the checked fields of an added entry', () => {
+      addLeaderboardEntry(entry({ player: 'sam', extra: true }));
+      expect(getLeaderboard()).toEqual([entry()]);
+    });
+
+    test('sorts and trims a stored list, skipping bad entries', () => {
+      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify([
+        entry({ score: 10, date: 1 }),
+        entry({ score: -5, date: 2 }),
+        'nonsense',
+        entry({ score: 30, date: 3, level: LEVELS.length, timerMode: 'off' }),
+        entry({ score: 20, date: 4, timerMode: 'toString' }),
+        entry({ score: 20, date: 5, timerMode: 'extra' })
+      ]));
+      expect(getLeaderboard()).toEqual([
+        entry({ score: 30, date: 3, level: LEVELS.length, timerMode: 'off' }),
+        entry({ score: 20, date: 5, timerMode: 'extra' }),
+        entry({ score: 10, date: 1 })
+      ]);
+    });
+
+    test.each(['null', '"abc"', '5', '{}', 'invalid json', '{"score":1}'])(
+      'reads damaged stored data as empty: %s', (stored) => {
+        localStorage.setItem(LEADERBOARD_KEY, stored);
+        expect(getLeaderboard()).toEqual([]);
+        // A damaged leaderboard can still accept a new entry afterwards.
+        expect(addLeaderboardEntry(entry())).toEqual({ rank: 1, saved: true });
+        expect(getLeaderboard()).toEqual([entry()]);
+      }
+    );
+
+    test('the leaderboard survives a cleared and a damaged game save', () => {
+      addLeaderboardEntry(entry({ score: 400 }));
+      saveHighScore(900);
+      saveHighestLevel(8);
+      saveGameProgress({ level: 1, lives: 5, score: 0, totalScore: 0, movesLeft: 10, timer: 30 }, []);
+      clearGameProgress();
+      expect(getLeaderboard()).toEqual([entry({ score: 400 })]);
+
+      // Damage the separate game save; the leaderboard key is untouched.
+      localStorage.setItem('musicalMatchSaga', 'invalid json');
+      expect(getLeaderboard()).toEqual([entry({ score: 400 })]);
+      expect(getHighScore()).toBe(0);
+    });
+
+    test('adding entries does not change the best score or highest level', () => {
+      saveHighScore(250);
+      saveHighestLevel(9);
+      addLeaderboardEntry(entry({ score: 1000 }));
+      expect(getHighScore()).toBe(250);
+      expect(getHighestLevel()).toBe(9);
+    });
+
+    test('reports saved false and no rank when storage is blocked', () => {
+      const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        expect(addLeaderboardEntry(entry())).toEqual({ rank: null, saved: false });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(getLeaderboard()).toEqual([]);
+    });
+
+    test('reads as empty when storage cannot be read', () => {
+      const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      try {
+        expect(getLeaderboard()).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });

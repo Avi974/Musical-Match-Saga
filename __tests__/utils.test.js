@@ -1,4 +1,4 @@
-import { showElement, hideElement, announce, formatScore } from '../src/utils.js';
+import { showElement, hideElement, announce, formatScore, prefersReducedMotion } from '../src/utils.js';
 
 describe('utils', () => {
   test('showElement removes hidden class', () => {
@@ -69,5 +69,32 @@ describe('announce', () => {
     expect(formatScore(0)).toBe('0');
     expect(formatScore(1240)).toBe('1,240');
     expect(formatScore(113580)).toBe('113,580');
+  });
+});
+
+describe('prefersReducedMotion', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  afterEach(() => {
+    if (originalMatchMedia === undefined) {
+      delete window.matchMedia;
+    } else {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  test('returns true when the reduced motion media query matches', () => {
+    window.matchMedia = jest.fn(() => ({ matches: true }));
+    expect(prefersReducedMotion()).toBe(true);
+  });
+
+  test('returns false when the reduced motion media query does not match', () => {
+    window.matchMedia = jest.fn(() => ({ matches: false }));
+    expect(prefersReducedMotion()).toBe(false);
+  });
+
+  test('returns false when matchMedia is unavailable', () => {
+    delete window.matchMedia;
+    expect(prefersReducedMotion()).toBe(false);
   });
 });

@@ -1,7 +1,9 @@
+
 // script.js - Application initialization and event binding
 
 import { setBoardControllerDeps } from './boardController.js';
-import { showElement, hideElement } from './utils.js';
+import { showElement, hideElement, announce } from './utils.js';
+import { updateMovesDisplay } from './ui.js';
 import { gameState } from './gameState.js';
 import { pauseTimerForModal, resumeTimerAfterModal, pauseTimer, resumeTimer } from './timer.js';
 import * as dom from './domElements.js';
@@ -15,12 +17,17 @@ import {
   goHome,
   restartGameFromBeginning,
   handleSavedGameChangedElsewhere,
+  showLeaderboard,
+  hideLeaderboard,
   setTimerMode,
   useThisTab,
   leaveForOtherTab,
-  restartTimerForLevel
+  restartTimerForLevel,
+  autoSaveProgress
 } from './gameController.js';
-import { STORAGE_KEY, getTimerMode, canSave } from './storage.js';
+import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress } from './storage.js';
+import { recordKeepGoing, evaluateAchievements, renderAchievementsScreen } from './achievements.js';
+import { KEEP_GOING_MOVES } from './constants.js';
 
 
 /* -----------------------------------
@@ -56,11 +63,10 @@ function bindEvents() {
         if (confirmHomeButton) {
           confirmHomeButton.textContent = saveWorks ? 'Save and go home' : 'Go home';
         }
-        // Pause the countdown while the modal is open
+
         const wasRunning = pauseTimerForModal(gameState);
-        // Focus the close button for accessibility
         const closeBtn = document.getElementById('closeConfirmHomeModal');
-        if (closeBtn) closeBtn.focus();
+        if (closeBtn) {closeBtn.focus();}
 
         function cleanup() {
           modal.classList.add('hidden');
@@ -106,7 +112,7 @@ function bindEvents() {
   const startAgainBtn = document.getElementById('startAgainBtn');
   if (dom.restartGameBtn && restartGameDialog && keepProgressBtn && startAgainBtn) {
     dom.restartGameBtn.addEventListener('click', () => {
-      if (restartGameDialog.open) return;
+      if (restartGameDialog.open) {return;}
       restartGameDialog.returnValue = '';
       restartGameDialog.showModal();
       keepProgressBtn.focus();
@@ -159,6 +165,32 @@ function bindEvents() {
     });
   }
 
+  // Achievements screen events
+  if (dom.achievementsBtn) {
+    dom.achievementsBtn.addEventListener('click', () => {
+      showElement(dom.achievementsModal);
+      renderAchievementsScreen(dom.achievementsList);
+    });
+  }
+  if (dom.closeAchievementsBtn) {
+    dom.closeAchievementsBtn.addEventListener('click', () => {
+      hideElement(dom.achievementsModal);
+    });
+  }
+
+  // Leaderboard modal events
+  if (dom.leaderboardBtn) {
+    dom.leaderboardBtn.addEventListener('click', showLeaderboard);
+  }
+  if (dom.closeLeaderboard) {
+    dom.closeLeaderboard.addEventListener('click', hideLeaderboard);
+  }
+  if (dom.leaderboardModal) {
+    dom.leaderboardModal.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {hideLeaderboard();}
+    });
+  }
+
   // Game over modal events
   if (dom.gameOverPlayAgainBtn) {
     dom.gameOverPlayAgainBtn.addEventListener('click', () => {
@@ -194,7 +226,49 @@ function bindEvents() {
       showMenu();
     });
   }
+
+  // Keep going modal events
+  if (dom.keepGoingKeepBtn) {
+    dom.keepGoingKeepBtn.addEventListener('click', async () => {
+      gameState.movesLeft = Math.max(
+        0,
+        gameState.movesLeft + KEEP_GOING_MOVES
+      );
+      gameState.keepGoingUsed = true;
+      recordKeepGoing();
+      evaluateAchievements();
+      updateMovesDisplay(dom.movesDisplay, gameState.movesLeft);
+      autoSaveProgress();
+
+      const wasRunning = gameState.modalWasRunning;
+      hideElement(document.getElementById('keepGoingModal'));
+      gameState.modalWasRunning = false;
+      resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
+      announce(`${KEEP_GOING_MOVES} moves added. Keep playing.`);
+    });
+  }
+
+  if (dom.keepGoingEndBtn) {
+    dom.keepGoingEndBtn.addEventListener('click', async () => {
+      gameState.keepGoingUsed = true;
+      saveGameProgress(gameState, []);
+
+      const wasRunning = gameState.modalWasRunning;
+      gameState.modalWasRunning = false;
+      const restartLevelModal = document.getElementById('restartLevelModal');
+      const confirmRestartBtn = document.getElementById('confirmRestartBtn');
+      const confirmNextLevelBtn = document.getElementById('confirmNextLevelBtn');
+      const { handleLevelLose } = await import('./levelOutcomes.js');
+
+      if (gameState.levelComplete) {return;}
+
+      handleLevelLose(restartLevelModal, confirmRestartBtn, confirmNextLevelBtn);
+      hideElement(document.getElementById('keepGoingModal'));
+      resumeTimerAfterModal(gameState, wasRunning, restartTimerForLevel);
+    });
+  }
 }
+
 
 /* -----------------------------------
    INITIALIZATION
@@ -210,6 +284,11 @@ function init() {
 
   bindEvents();
 
+  // Show the achievements badges (locked and unlocked) from the home screen.
+  if (dom.achievementsList) {
+    renderAchievementsScreen(dom.achievementsList);
+  }
+
   // Timer setting (separate from the saved game)
   setTimerMode(getTimerMode());
   const timerSelect = document.getElementById('timerModeSelect');
@@ -220,24 +299,24 @@ function init() {
 
   showMenu({ moveFocus: false });
 
-  // key is null when another tab clears all of localStorage
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY || event.key === null) {
       handleSavedGameChangedElsewhere();
     }
   });
 
-  // Pause the countdown while the tab is hidden (switched tab, locked phone)
+  // Pause the countdown while the tab is hidden
   let pausedByVisibility = false;
   const levelInProgress = () =>
     Boolean(dom.gameBoardContainer) &&
     !dom.gameBoardContainer.classList.contains('hidden') &&
     !gameState.levelComplete;
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (levelInProgress() && pauseTimer(gameState)) pausedByVisibility = true;
+      if (levelInProgress() && pauseTimer(gameState)) {pausedByVisibility = true;}
     } else {
-      if (pausedByVisibility && levelInProgress()) resumeTimer(gameState);
+      if (pausedByVisibility && levelInProgress()) {resumeTimer(gameState);}
       pausedByVisibility = false;
     }
   });

@@ -1,11 +1,12 @@
 // gameState.js - Handles game state object and state-reset logic
 import { INITIAL_LIVES, TIMER_MODES } from './constants.js';
 
-export let gameState = {
+export const gameState = {
   movesLeft: 0,
   score: 0,
   totalScore: 0,
   isResolving: false,
+  isTransitioning: false,
   level: 1,
   levelComplete: false,
   timer: 0,
@@ -15,6 +16,7 @@ export let gameState = {
   modalTimerPaused: false,
   timerMode: 'normal',
   lives: INITIAL_LIVES,
+  objectivesLeft: {},
   draggedCell: null,
   touchStartCell: null,
   touchStartX: null,
@@ -22,25 +24,13 @@ export let gameState = {
   selectedCell: null,
 };
 
-/**
- * True for dynamic objective-progress keys (e.g. "violinLeft"), which are
- * distinguished from the fixed "movesLeft" field by the same "Left" suffix.
- * @param {string} key
- * @returns {boolean}
- */
-export function isObjectiveKey(key) {
-  return key.endsWith('Left') && key !== 'movesLeft';
-}
-
 export function resetGameState(config) {
   gameState.movesLeft = config.moves;
   gameState.score = 0;
-  Object.keys(gameState).forEach(key => {
-    if (isObjectiveKey(key)) delete gameState[key];
-  });
+  gameState.objectivesLeft = {};
   if (config.objectives && Array.isArray(config.objectives)) {
     config.objectives.forEach(obj => {
-      gameState[obj.label + 'Left'] = obj.count;
+      gameState.objectivesLeft[obj.label] = obj.count;
     });
   }
   gameState.levelComplete = false;

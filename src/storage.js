@@ -1,15 +1,21 @@
 // storage.js - localStorage utilities for game data persistence
-import { isObjectiveKey } from './gameState.js';
 import { LEVELS } from './levels.js';
-import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE } from './constants.js';
+import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE, SPECIAL_TYPES } from './constants.js';
 
 export const STORAGE_KEY = 'musicalMatchSaga';
 export const BACKUP_KEY = 'musicalMatchSaga.backup';
+// Saves written before versions existed count as version 1. Version 2 stores
+// objective progress in objectivesLeft, keyed by objective label.
+export const SAVE_VERSION = 2;
 // Kept apart from the game save so it survives a new game and doesn't
 // trigger the "changed in another tab" warning.
 const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
+// The leaderboard is also kept apart from the game save, so starting a new
+// game or a damaged save cannot wipe it. It holds only finished games.
+export const LEADERBOARD_KEY = 'musicalMatchSaga.leaderboard';
+export const LEADERBOARD_LIMIT = 10;
 
-function readStore() {
+function readStoreState() {
   let raw;
   try {
     raw = localStorage.getItem(STORAGE_KEY);
@@ -31,17 +37,18 @@ function readStore() {
   }
 }
 
+export function readStore() {
+  return readStoreState().data;
+}
+
 // Keep one raw copy of unparseable save text before writeStore replaces it.
 // Returns false if the backup cannot be checked or written so callers do not
 // overwrite recoverable bytes.
 function preserveDamagedSave(damagedRaw) {
-  if (damagedRaw === null || damagedRaw === '') return true;
+  if (damagedRaw === null || damagedRaw === '') {return true;}
 
   try {
     if (localStorage.getItem(BACKUP_KEY) !== null) {
-      console.warn(
-        `Saved game data in "${STORAGE_KEY}" was damaged; keeping existing backup in "${BACKUP_KEY}".`
-      );
       return true;
     }
 
@@ -100,11 +107,11 @@ function cleanHighestLevel(value) {
 }
 
 export function getHighScore() {
-  return cleanHighScore(readStore().data.highScore);
+  return cleanHighScore(readStore().highScore);
 }
 
 export function saveHighScore(score) {
-  const { data: parsed, damagedRaw, readFailed } = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   // Only update if new score is a whole number and higher than the cleaned stored score
   if (Number.isInteger(score) && score > cleanHighScore(parsed.highScore)) {
@@ -117,11 +124,11 @@ export function saveHighScore(score) {
 }
 
 export function getHighestLevel() {
-  return cleanHighestLevel(readStore().data.highestLevel);
+  return cleanHighestLevel(readStore().highestLevel);
 }
 
 export function saveHighestLevel(level) {
-  const { data: parsed, damagedRaw, readFailed } = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   // Only update if new level is valid and higher than the cleaned stored level
   if (isWholeNumberInRange(level, 0, LEVELS.length) && level > cleanHighestLevel(parsed.highestLevel)) {
@@ -133,9 +140,22 @@ export function saveHighestLevel(level) {
 }
 
 export function saveGameProgress(gameState, boardState) {
-  const { data: parsed, damagedRaw, readFailed } = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
+
+  const callerKeepGoing = gameState.keepGoingUsed;
+  const existingKeepGoing = parsed.savedProgress?.keepGoingUsed;
+  const keepGoingUsed = typeof callerKeepGoing === 'boolean' ? callerKeepGoing : existingKeepGoing;
+  // The best-score baseline belongs to the game, not the level, so keep it
+  // across the mid-level autosaves that rebuild this object from scratch.
+  // saveLevelStart() may pass a new baseline for this save; that wins over
+  // the stored one, so the level start and the baseline land in this one
+  // write instead of a second, separate save.
+  const bestScoreAtStart = gameState.bestScoreAtStart !== undefined
+    ? gameState.bestScoreAtStart
+    : parsed.savedProgress?.bestScoreAtStart;
 
   parsed.savedProgress = {
+    version: SAVE_VERSION,
     level: gameState.level,
     lives: gameState.lives,
     score: gameState.score,
@@ -143,42 +163,75 @@ export function saveGameProgress(gameState, boardState) {
     movesLeft: gameState.movesLeft,
     timer: gameState.timer,
     boardState: boardState,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    keepGoingUsed,
+    objectivesLeft: { ...(gameState.objectivesLeft || {}) },
+    ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {}),
   };
-
-  // Save objective counters (e.g., violinLeft, pianoLeft, etc.)
-  const objectives = {};
-  for (const key in gameState) {
-    if (isObjectiveKey(key)) {
-      objectives[key] = gameState[key];
-    }
-  }
-  parsed.savedProgress.objectives = objectives;
 
   return writeStore(parsed, { damagedRaw, readFailed });
 }
 
 // An empty board tells Continue to generate a fresh board for this level.
-export function saveLevelStart(level, lives, totalScore, timerMode) {
+// The best-score baseline is written in the same save (see
+// saveGameProgress()), so the level start and the baseline cannot be saved
+// separately. Callers pass it in an options object:
+// saveLevelStart(level, lives, totalScore, timerMode,
+//   { keepGoingUsed, bestScoreAtStart }).
+// The trailing positional form (keepGoingUsed, bestScoreAtStart) is also
+// accepted. When no baseline is given, saveGameProgress() keeps the one
+// already stored, as it does for mid-level autosaves.
+export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUsedOrOptions = false, bestScoreAtStartArg) {
+  let keepGoingUsed = keepGoingUsedOrOptions;
+  let bestScoreAtStart = bestScoreAtStartArg;
+  if (keepGoingUsedOrOptions !== null && typeof keepGoingUsedOrOptions === 'object') {
+    keepGoingUsed = keepGoingUsedOrOptions.keepGoingUsed;
+    if (bestScoreAtStart === undefined) {
+      bestScoreAtStart = keepGoingUsedOrOptions.bestScoreAtStart;
+    }
+  } else if (bestScoreAtStart !== null && typeof bestScoreAtStart === 'object') {
+    bestScoreAtStart = bestScoreAtStart.bestScoreAtStart;
+  }
   const config = LEVELS[level - 1];
   const progress = {
     level, lives, score: 0, totalScore,
     movesLeft: config.moves,
-    timer: config.timer * (TIMER_MODES[timerMode] || TIMER_MODES.normal).factor
+    timer: config.timer * (TIMER_MODES[timerMode] || TIMER_MODES.normal).factor,
+    keepGoingUsed: keepGoingUsed === true,
+    objectivesLeft: Object.fromEntries(config.objectives.map(({ label, count }) => [label, count])),
+    ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {})
   };
-  config.objectives.forEach(({ label, count }) => {
-    progress[label + 'Left'] = count;
-  });
   return saveGameProgress(progress, []);
 }
 
+// Old saves kept objective progress in savedProgress.objectives with keys
+// like "violinLeft". New saves use objectivesLeft with plain labels.
+export function getSavedObjectives(save) {
+  if (save.objectivesLeft && typeof save.objectivesLeft === 'object' && !Array.isArray(save.objectivesLeft)) {
+    return save.objectivesLeft;
+  }
+  if (!save.objectives || typeof save.objectives !== 'object' || Array.isArray(save.objectives)) {
+    return null;
+  }
+  const objectives = {};
+  Object.entries(save.objectives).forEach(([key, count]) => {
+    objectives[key.replace(/Left$/, '')] = count;
+  });
+  return objectives;
+}
+
 export function loadGameProgress() {
-  return readStore().data.savedProgress || null;
+  const save = readStore().savedProgress;
+  if (!save || typeof save !== 'object' || Array.isArray(save)) {return save || null;}
+  const version = save.version ?? 1;
+  if (!Number.isInteger(version) || version < 1 || version > SAVE_VERSION) {return null;}
+  const objectives = getSavedObjectives(save);
+  return objectives ? { ...save, objectivesLeft: objectives } : save;
 }
 
 export function clearGameProgress() {
-  const { data: parsed, damagedRaw, readFailed } = readStore();
-  if (readFailed) return false;
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
+  if (readFailed) {return false;}
   if (parsed.savedProgress) {
     delete parsed.savedProgress;
     return writeStore(parsed, { damagedRaw, readFailed });
@@ -194,8 +247,19 @@ function isWholeNumberInRange(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
+const VALID_SPECIALS = new Set(Object.values(SPECIAL_TYPES));
+
+function isValidBoardCell(cell) {
+  if (cell === '' || SYMBOLS.includes(cell)) {return true;}
+  if (!cell || typeof cell !== 'object' || Array.isArray(cell)) {return false;}
+  const validSymbol = cell.symbol === '' || SYMBOLS.includes(cell.symbol);
+  const validSpecial = cell.special === null || cell.special === undefined ||
+    (cell.symbol !== '' && VALID_SPECIALS.has(cell.special));
+  return validSymbol && validSpecial;
+}
+
 // True if boardState is BOARD_SIZE rows of BOARD_SIZE entries, each a symbol
-// from SYMBOLS or ''.
+// string or a { symbol, special } tile object.
 export function isValidBoardState(boardState) {
   return (
     Array.isArray(boardState) &&
@@ -204,28 +268,30 @@ export function isValidBoardState(boardState) {
       (row) =>
         Array.isArray(row) &&
         row.length === BOARD_SIZE &&
-        row.every((cell) => cell === '' || SYMBOLS.includes(cell))
+        row.every(isValidBoardCell)
     )
   );
 }
 
 // True if everything in a save except the board is usable.
 export function isValidSaveExceptBoard(save) {
-  if (!save || typeof save !== 'object' || Array.isArray(save)) return false;
+  if (!save || typeof save !== 'object' || Array.isArray(save)) {return false;}
 
-  if (!isWholeNumberInRange(save.level, 1, LEVELS.length)) return false;
-  if (!isWholeNumberInRange(save.lives, 1, INITIAL_LIVES)) return false;
+  const version = save.version ?? 1;
+  if (!Number.isInteger(version) || version < 1 || version > SAVE_VERSION) {return false;}
+  if (!isWholeNumberInRange(save.level, 1, LEVELS.length)) {return false;}
+  if (!isWholeNumberInRange(save.lives, 1, INITIAL_LIVES)) {return false;}
   for (const field of ['movesLeft', 'timer', 'score', 'totalScore']) {
-    if (!isNumberAtLeastZero(save[field])) return false;
+    if (!isNumberAtLeastZero(save[field])) {return false;}
   }
 
-  const objectives = save.objectives;
-  if (!objectives || typeof objectives !== 'object' || Array.isArray(objectives)) return false;
-  const expectedKeys = (LEVELS[save.level - 1].objectives || []).map((o) => o.label + 'Left');
+  const objectives = getSavedObjectives(save);
+  if (!objectives) {return false;}
+  const expectedLabels = (LEVELS[save.level - 1].objectives || []).map((o) => o.label);
   const savedKeys = Object.keys(objectives);
-  if (savedKeys.length !== expectedKeys.length) return false;
-  return expectedKeys.every(
-    (key) => Object.prototype.hasOwnProperty.call(objectives, key) && isNumberAtLeastZero(objectives[key])
+  if (savedKeys.length !== expectedLabels.length) {return false;}
+  return expectedLabels.every(
+    (label) => Object.prototype.hasOwnProperty.call(objectives, label) && isNumberAtLeastZero(objectives[label])
   );
 }
 
@@ -244,11 +310,92 @@ export function getTimerMode() {
 }
 
 export function saveTimerMode(mode) {
-  if (!Object.prototype.hasOwnProperty.call(TIMER_MODES, mode)) return false;
+  if (!Object.prototype.hasOwnProperty.call(TIMER_MODES, mode)) {return false;}
   try {
     localStorage.setItem(TIMER_MODE_KEY, mode);
     return true;
   } catch {
     return false;
+  }
+}
+
+// Achievements are stored separately from the game progress so unlocking
+// badges does not rewrite the game save, and a new game keeps its badges.
+export const ACHIEVEMENTS_STORAGE_KEY = 'musicalMatchSaga.achievements';
+
+function readAchievementsStore() {
+  try {
+    const data = localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+    if (!data) {return [];}
+    const parsed = JSON.parse(data);
+    if (!Array.isArray(parsed)) {return [];}
+    return parsed.filter((id) => typeof id === 'string');
+  } catch (e) {
+    console.error('Error reading achievements from localStorage:', e);
+    return [];
+  }
+}
+
+// A usable leaderboard entry has a whole-number score of 0 or more, a level
+// from 1 to the last level, a timestamp, and a known timer mode. Anything
+// else is skipped when reading, rather than failing the whole list. Like
+// cleanHighScore(), only the checked fields are kept.
+function cleanLeaderboardEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {return null;}
+  if (!Number.isInteger(entry.score) || entry.score < 0) {return null;}
+  if (!isWholeNumberInRange(entry.level, 1, LEVELS.length)) {return null;}
+  if (!isNumberAtLeastZero(entry.date)) {return null;}
+  if (!Object.prototype.hasOwnProperty.call(TIMER_MODES, entry.timerMode)) {return null;}
+  return { score: entry.score, level: entry.level, date: entry.date, timerMode: entry.timerMode };
+}
+
+// Highest score first; for equal scores the most recent game comes first.
+function sortLeaderboardEntries(entries) {
+  return entries.sort((a, b) => (b.score - a.score) || (b.date - a.date));
+}
+
+export function getLeaderboard() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+    if (!Array.isArray(parsed)) {return [];}
+    return sortLeaderboardEntries(
+      parsed.map(cleanLeaderboardEntry).filter((entry) => entry !== null)
+    ).slice(0, LEADERBOARD_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+export function getUnlockedAchievements() {
+  return readAchievementsStore();
+}
+
+export function saveUnlockedAchievements(ids) {
+  if (!Array.isArray(ids)) {return false;}
+  try {
+    localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(ids));
+    return true;
+  } catch (e) {
+    console.error('Error writing achievements to localStorage:', e);
+    return false;
+  }
+}
+
+// Adds one finished game and keeps only the top LEADERBOARD_LIMIT entries.
+// rank is the 1-based place in the kept list, or null when the entry did not
+// make the top 10, was invalid, or could not be saved.
+export function addLeaderboardEntry(entry) {
+  const cleaned = cleanLeaderboardEntry(entry);
+  if (!cleaned) {return { rank: null, saved: true };}
+
+  const entries = sortLeaderboardEntries([...getLeaderboard(), cleaned]);
+  const trimmed = entries.slice(0, LEADERBOARD_LIMIT);
+  const index = trimmed.indexOf(cleaned);
+
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed));
+    return { rank: index >= 0 ? index + 1 : null, saved: true };
+  } catch {
+    return { rank: null, saved: false };
   }
 }

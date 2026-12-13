@@ -29,6 +29,7 @@ jest.mock('../src/storage.js', () => ({
   saveGameProgress: jest.fn(),
   saveLevelStart: jest.fn(() => true),
   saveTimerMode: jest.fn(() => true),
+  getLeaderboard: jest.fn(() => []),
   canSave: jest.fn(() => true),
   // Real validators, so continueGame's handling of bad saves is tested for real.
   isValidSaveExceptBoard: jest.requireActual('../src/storage.js').isValidSaveExceptBoard,
@@ -39,12 +40,17 @@ jest.mock('../src/board.js', () => ({
   getSafeSymbol: jest.fn(),
   hasPossibleMoves: jest.fn(() => true),
   generateGameBoard: jest.fn(),
+  setTileData: jest.requireActual('../src/board.js').setTileData,
   updateCellClass: jest.fn(),
 }));
 
 jest.mock('../src/timer.js', () => ({
   startTimer: jest.fn(),
   stopTimer: jest.fn(),
+  // Real modal pause and resume, so a reopened Keep Going dialog records and
+  // restores the timer state exactly as the game does.
+  pauseTimerForModal: jest.requireActual('../src/timer.js').pauseTimerForModal,
+  resumeTimerAfterModal: jest.requireActual('../src/timer.js').resumeTimerAfterModal,
 }));
 
 jest.mock('../src/events.js', () => ({
@@ -65,7 +71,7 @@ jest.mock('../src/boardEventHandlers.js', () => ({
 jest.mock('../src/ui.js', () => ({
   // Real implementation so timer-display assertions reflect actual DOM behavior.
   updateTimerDisplay: (timerDisplay, timer) => {
-    if (!timerDisplay) return;
+    if (!timerDisplay) {return;}
     timerDisplay.textContent = `Time: ${timer}s`;
     if (timerDisplay.classList) {
       timerDisplay.classList.toggle('low-time', timer <= 10 && timer > 0);
@@ -83,6 +89,7 @@ jest.mock('../src/ui.js', () => ({
 jest.mock('../src/levelOutcomes.js', () => ({
   handleLevelWin: jest.fn(),
   handleLevelLose: jest.fn(),
+  restoreBestScoreAtStart: jest.fn(),
 }));
 
 import * as storageMock from '../src/storage.js';
@@ -108,6 +115,8 @@ import {
   leaveForOtherTab,
   showGameUI,
   showMenu,
+  showLeaderboard,
+  hideLeaderboard,
   setTimerMode,
 } from '../src/gameController.js';
 
@@ -117,7 +126,7 @@ function validBoard(symbol = SYMBOLS[0]) {
 
 function el(startHidden = false) {
   const e = document.createElement('div');
-  if (startHidden) e.classList.add('hidden');
+  if (startHidden) {e.classList.add('hidden');}
   return e;
 }
 
@@ -156,6 +165,12 @@ describe('gameController flow', () => {
     dom.congratsModal = el(true);
     dom.congratsFinalScore = el();
     dom.confirmHomeModal = el(true);
+    dom.leaderboardModal = el(true);
+    dom.leaderboardBtn = document.createElement('button');
+    dom.closeLeaderboard = document.createElement('button');
+    dom.leaderboardTable = el(true);
+    dom.leaderboardBody = document.createElement('tbody');
+    dom.leaderboardEmpty = el();
     dom.otherTabModal = el(true);
     dom.otherTabMessage = document.createElement('p');
     dom.otherTabUseThisBtn = el();
@@ -184,11 +199,8 @@ describe('gameController flow', () => {
       touchStartX: null,
       touchStartY: null,
       selectedCell: null,
-      alphaLeft: undefined,
-      betaLeft: undefined,
+      objectivesLeft: {},
     });
-    delete gameState.alphaLeft;
-    delete gameState.betaLeft;
 
     jest.clearAllMocks();
     resetSaveFailureNotice();
@@ -220,7 +232,7 @@ describe('gameController flow', () => {
     expect(gameState.timer).toBe(mockLevels[0].timer);
     expect(gameState.timerActive).toBe(true);
     expect(gameState.score).toBe(0);
-    expect(gameState.alphaLeft).toBe(2);
+    expect(gameState.objectivesLeft.alpha).toBe(2);
     expect(dom.levelDisplay.textContent).toBe('Level 1');
     expect(boardMock.generateGameBoard).toHaveBeenCalled();
     expect(timerMock.startTimer).toHaveBeenCalled();
@@ -399,7 +411,7 @@ describe('gameController flow', () => {
     expect(gameState.lives).toBe(2);
     expect(gameState.totalScore).toBe(100);
     // Config default (3) is overwritten by the saved progress value (1).
-    expect(gameState.betaLeft).toBe(1);
+    expect(gameState.objectivesLeft.beta).toBe(1);
     expect(boardMock.generateGameBoard).toHaveBeenCalled();
     expect(timerMock.startTimer).toHaveBeenCalled();
   });
@@ -432,7 +444,7 @@ describe('gameController flow', () => {
     boardState: validBoard(),
   });
 
-  test.each(Object.keys(TIMER_MODES))('continueGame repairs a zero-move save in timer mode %s', timerMode => {
+  test.each(Object.keys(TIMER_MODES))('continueGame reopens the Keep Going dialog for a zero-move save in timer mode %s', timerMode => {
     gameState.timerMode = timerMode;
     storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0 });
 
@@ -440,14 +452,23 @@ describe('gameController flow', () => {
 
     expect(gameState.level).toBe(2);
     expect(gameState.lives).toBe(2);
-    expect(gameState.score).toBe(0);
-    expect(gameState.totalScore).toBe(60);
-    expect(gameState.movesLeft).toBe(mockLevels[1].moves);
-    expect(gameState.timer).toBe(mockLevels[1].timer * TIMER_MODES[timerMode].factor);
-    expect(gameState.betaLeft).toBe(3);
-    expect(boardMock.generateGameBoard).toHaveBeenCalledTimes(1);
-    expect(dom.gameBoard.children).toHaveLength(0); // Do not restore the old saved board.
-    expect(storageMock.saveLevelStart).toHaveBeenCalledWith(2, 2, 60, timerMode);
+    expect(gameState.score).toBe(40);
+    expect(gameState.totalScore).toBe(100);
+    expect(gameState.movesLeft).toBe(0);
+    // The Keep Going dialog reopens with the timer paused instead of
+    // resuming play at 0 moves.
+    expect(gameState.timerActive).toBe(false);
+    if (timerMode === 'off') {
+      expect(gameState.timer).toBe(0);
+    } else {
+      expect(gameState.timer).toBe(20);
+    }
+    // loadObjectives sets the config count, then saved objectives overwrite it to 1
+    expect(gameState.objectivesLeft.beta).toBe(1);
+    // Board is restored from saved state; generateGameBoard is not called
+    expect(boardMock.generateGameBoard).not.toHaveBeenCalled();
+    expect(dom.gameBoard.children.length).toBeGreaterThan(0);
+    expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -505,15 +526,61 @@ describe('gameController flow', () => {
     expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(true);
   });
 
-  test('continueGame shows the notice when repairing a zero-move save fails', () => {
+  test('continueGame restores a fresh zero-move save without repair when keepGoingUsed is not set', () => {
     storageMock.loadGameProgress.mockReturnValue({ ...goodSave(), movesLeft: 0 });
-    storageMock.saveLevelStart.mockReturnValue(false);
 
     continueGame();
 
-    expect(storageMock.saveLevelStart).toHaveBeenCalledWith(2, 2, 60, 'normal');
-    expect(dom.saveFailedNotice.textContent).toBe("Couldn't save your progress. Your browser may be blocking storage.");
-    expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(false);
+    expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
+    // When keepGoingUsed is not set, the zero-move save is restored fresh
+    // without the repair path, so no save-failed notice is shown.
+    expect(dom.saveFailedNotice.textContent).toBe('');
+    expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(true);
+  });
+
+  test('continueGame reopens the Keep Going dialog for a zero-move save when the tab was closed mid-dialog', () => {
+    const modal = document.createElement('div');
+    modal.id = 'keepGoingModal';
+    modal.classList.add('hidden');
+    const keepBtn = document.createElement('button');
+    keepBtn.id = 'keepGoingKeepBtn';
+    modal.appendChild(keepBtn);
+    document.body.appendChild(modal);
+    // A level screen in the document, so a focus change would be visible.
+    document.body.appendChild(dom.levelDisplay);
+    try {
+      gameState.timerMode = 'off';
+      storageMock.loadGameProgress.mockReturnValue({ ...goodSave(), movesLeft: 0 });
+
+      continueGame();
+
+      expect(gameState.movesLeft).toBe(0);
+      expect(modal.classList.contains('hidden')).toBe(false);
+      // The reopened dialog owns the focus: continueGame() must not move it to
+      // the level screen, or keyboard and screen-reader users leave the window.
+      expect(document.activeElement).toBe(keepBtn);
+      // The save was taken with the dialog open, so the timer counts as running
+      // behind it; without this Keep Going leaves every swap rejected.
+      expect(gameState.modalWasRunning).toBe(true);
+      expect(gameState.timerActive).toBe(false);
+
+      // The player chooses Keep Going, the way src/script.js handles the click:
+      // +5 moves, then resume with the state recorded when the dialog reopened.
+      gameState.movesLeft += 5;
+      gameState.keepGoingUsed = true;
+      modal.classList.add('hidden');
+      const wasRunning = gameState.modalWasRunning;
+      gameState.modalWasRunning = false;
+      timerMock.resumeTimerAfterModal(gameState, wasRunning, jest.fn());
+
+      // Swaps are playable again: trySwap() rejects a move unless timerActive
+      // is true and moves remain, and No timer levels rely on the same flag.
+      expect(gameState.timerActive).toBe(true);
+      expect(gameState.movesLeft).toBe(5);
+    } finally {
+      modal.remove();
+      dom.levelDisplay.remove();
+    }
   });
 
   test.each([
@@ -547,6 +614,47 @@ describe('gameController flow', () => {
     expect(boardMock.generateGameBoard).not.toHaveBeenCalled();
     expect(dom.gameBoard.children.length).toBe(BOARD_SIZE * BOARD_SIZE);
     expect(dom.gameBoard.children[0].textContent).toBe('🎻');
+  });
+
+  test('continueGame restores special properties on saved tile objects', () => {
+    const boardState = validBoard('🎻').map(row => row.map(symbol => ({ symbol, special: null })));
+    boardState[0][0] = { symbol: '🎹', special: 'row-clear' };
+    boardState[1][2] = { symbol: '🎺', special: 'color-bomb' };
+
+    storageMock.loadGameProgress.mockReturnValueOnce({
+      level: 1,
+      lives: 3,
+      score: 10,
+      totalScore: 10,
+      movesLeft: 8,
+      timer: 20,
+      objectives: { alphaLeft: 2 },
+      boardState,
+    });
+    continueGame();
+    expect(dom.gameBoard.children[0].textContent).toBe('🎹');
+    expect(dom.gameBoard.children[0].dataset.special).toBe('row-clear');
+    expect(dom.gameBoard.children[BOARD_SIZE + 2].textContent).toBe('🎺');
+    expect(dom.gameBoard.children[BOARD_SIZE + 2].dataset.special).toBe('color-bomb');
+  });
+
+  test('continueGame rejects a saved empty cell that carries a special', () => {
+    const boardState = validBoard('🎻').map(row => row.map(symbol => ({ symbol, special: null })));
+    boardState[0][0] = { symbol: '', special: 'row-clear' };
+
+    storageMock.loadGameProgress.mockReturnValueOnce({
+      level: 1,
+      lives: 3,
+      score: 10,
+      totalScore: 10,
+      movesLeft: 8,
+      timer: 20,
+      objectives: { alphaLeft: 2 },
+      boardState,
+    });
+    continueGame();
+    expect(boardMock.generateGameBoard).toHaveBeenCalled();
+    expect(dom.gameBoard.querySelectorAll('[data-special]')).toHaveLength(0);
   });
 
   test('restartLevel hides modals and restarts the current level', () => {
@@ -593,6 +701,66 @@ describe('gameController flow', () => {
     expect(dom.nextLevelModal.classList.contains('hidden')).toBe(false);
   });
 
+  describe('keep-going is once per level, not once per game', () => {
+    test('startGame clears a used keep-going flag for the new game', () => {
+      gameState.keepGoingUsed = true;
+      startGame();
+      expect(gameState.keepGoingUsed).toBe(false);
+    });
+
+    test('nextLevel clears the flag so the next level gets its own offer', () => {
+      gameState.level = 1;
+      gameState.keepGoingUsed = true;
+      nextLevel();
+      expect(gameState.level).toBe(2);
+      expect(gameState.keepGoingUsed).toBe(false);
+    });
+
+    test('restartLevel keeps the flag: a retry does not get a fresh offer', () => {
+      gameState.level = 2;
+      gameState.keepGoingUsed = true;
+      restartLevel();
+      expect(gameState.keepGoingUsed).toBe(true);
+    });
+
+    test('continueGame restores the flag from the save', () => {
+      gameState.keepGoingUsed = false;
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), keepGoingUsed: true });
+      continueGame();
+      expect(gameState.keepGoingUsed).toBe(true);
+    });
+
+    test('continueGame clears the flag when the save never used it', () => {
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), keepGoingUsed: false });
+      continueGame();
+      expect(gameState.keepGoingUsed).toBe(false);
+    });
+
+    test('the zero-move repair re-saves the used flag so a reload cannot renew the offer', () => {
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, keepGoingUsed: true, bestScoreAtStart: 900 });
+      continueGame();
+      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
+        goodSave().level, goodSave().lives, expect.any(Number), gameState.timerMode,
+        { keepGoingUsed: true, bestScoreAtStart: 900 }
+      );
+    });
+
+    test('continueGame passes the saved best-score baseline to restoreBestScoreAtStart', () => {
+      storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), bestScoreAtStart: 900 });
+      continueGame();
+      expect(levelOutcomesMock.restoreBestScoreAtStart).toHaveBeenCalledWith(900);
+    });
+
+    test('continueGame restores a null baseline for an old save without the field', () => {
+      // goodSave() carries no bestScoreAtStart, as saves from before the
+      // baseline was stored did not either. restoreBestScoreAtStart turns
+      // the missing field into null, so the game falls back as before.
+      storageMock.loadGameProgress.mockReturnValueOnce(goodSave());
+      continueGame();
+      expect(levelOutcomesMock.restoreBestScoreAtStart).toHaveBeenCalledWith(undefined);
+    });
+  });
+
   test('autoSaveProgress saves while a level is in progress', () => {
     gameState.level = 1;
     gameState.levelComplete = false;
@@ -612,6 +780,42 @@ describe('gameController flow', () => {
     gameState.levelComplete = false;
     autoSaveProgress();
     expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+  });
+
+  test('autoSaveProgress saves the board that is on screen', () => {
+    gameState.level = 1;
+    gameState.levelComplete = false;
+    const symbols = [SYMBOLS[0], SYMBOLS[1]];
+    const expected = [];
+    for (let i = 0; i < BOARD_SIZE; i++) {
+      expected[i] = [];
+      for (let j = 0; j < BOARD_SIZE; j++) {
+        const symbol = symbols[(i + j) % symbols.length];
+        const special = i === 0 && j === 0 ? 'row-clear' : null;
+        expected[i][j] = { symbol, special };
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.textContent = symbol;
+        if (special) {cell.dataset.special = special;}
+        dom.gameBoard.appendChild(cell);
+      }
+    }
+    storageMock.saveGameProgress.mockReturnValueOnce(true);
+
+    autoSaveProgress();
+
+    expect(storageMock.saveGameProgress).toHaveBeenCalledWith(gameState, expected);
+  });
+
+  test('autoSaveProgress shows the save-failed notice when the save fails', () => {
+    gameState.level = 1;
+    gameState.levelComplete = false;
+    storageMock.saveGameProgress.mockReturnValueOnce(false);
+
+    autoSaveProgress();
+
+    expect(dom.saveFailedNotice.textContent).toBe("Couldn't save your progress. Your browser may be blocking storage.");
+    expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(false);
   });
 
   describe('timer display is set as soon as a level starts', () => {
@@ -803,19 +1007,23 @@ describe('gameController flow', () => {
       }
     });
 
-    test('Use this tab after a win re-saves the next level', () => {
+    test('Use this tab after a win re-saves the next level with its baseline in the same write', () => {
       gameState.levelComplete = true;
-      gameState.levelEndSave = { level: 2, lives: 3, totalScore: 940 };
+      gameState.levelEndSave = { level: 2, lives: 3, totalScore: 940, keepGoingUsed: false, bestScoreAtStart: 900 };
       useThisTab();
-      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(2, 3, 940, gameState.timerMode);
+      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
+        2, 3, 940, gameState.timerMode, { keepGoingUsed: false, bestScoreAtStart: 900 }
+      );
       expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
     });
 
-    test('Use this tab after a loss re-saves the retry', () => {
+    test('Use this tab after a loss re-saves the retry with its baseline in the same write', () => {
       gameState.levelComplete = true;
-      gameState.levelEndSave = { level: 1, lives: 2, totalScore: 500 };
+      gameState.levelEndSave = { level: 1, lives: 2, totalScore: 500, keepGoingUsed: false, bestScoreAtStart: 900 };
       useThisTab();
-      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(1, 2, 500, gameState.timerMode);
+      expect(storageMock.saveLevelStart).toHaveBeenCalledWith(
+        1, 2, 500, gameState.timerMode, { keepGoingUsed: false, bestScoreAtStart: 900 }
+      );
       expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
     });
 
@@ -897,6 +1105,7 @@ describe('gameController flow', () => {
       ['game over', 'gameOverModal'],
       ['congratulations', 'congratsModal'],
       ['return to home', 'confirmHomeModal'],
+      ['leaderboard', 'leaderboardModal'],
       ['changed in another tab', 'otherTabModal'],
     ])('showMenu hides the %s dialog that is open', (_name, dialog) => {
       dom[dialog].classList.remove('hidden');
@@ -970,6 +1179,58 @@ describe('gameController flow', () => {
       expect(gameState.timerMode).toBe('extra');
       expect(storageMock.saveTimerMode).toHaveBeenCalledTimes(1);
       expect(storageMock.saveTimerMode).toHaveBeenCalledWith('extra');
+    });
+  });
+
+  describe('leaderboard dialog', () => {
+    afterEach(() => {
+      storageMock.getLeaderboard.mockReturnValue([]);
+      document.body.replaceChildren();
+    });
+
+    test('showLeaderboard renders the entries as a table and focuses Close', () => {
+      document.body.append(dom.leaderboardBtn, dom.leaderboardModal);
+      dom.leaderboardModal.append(dom.closeLeaderboard);
+      storageMock.getLeaderboard.mockReturnValue([
+        { score: 5400, level: mockLevels.length, date: Date.UTC(2026, 11, 12, 12), timerMode: 'normal' },
+        { score: 1240, level: 1, date: Date.UTC(2026, 11, 11, 12), timerMode: 'off' }
+      ]);
+
+      showLeaderboard();
+
+      expect(dom.leaderboardModal.classList.contains('hidden')).toBe(false);
+      expect(document.activeElement).toBe(dom.closeLeaderboard);
+      const rows = dom.leaderboardBody.querySelectorAll('tr');
+      expect(rows).toHaveLength(2);
+      expect(rows[0].querySelector('th').textContent).toBe('1');
+      expect(rows[0].textContent).toContain('5,400');
+      expect(rows[0].textContent).toContain(`All ${mockLevels.length} levels`);
+      expect(rows[0].textContent).toContain('Normal');
+      expect(rows[1].querySelector('th').textContent).toBe('2');
+      expect(rows[1].textContent).toContain('Level 1');
+      expect(rows[1].textContent).toContain('No timer');
+      expect(dom.leaderboardEmpty.classList.contains('hidden')).toBe(true);
+      expect(dom.leaderboardTable.classList.contains('hidden')).toBe(false);
+    });
+
+    test('showLeaderboard shows the empty message and hides the table when there are no entries', () => {
+      storageMock.getLeaderboard.mockReturnValue([]);
+
+      showLeaderboard();
+
+      expect(dom.leaderboardBody.querySelectorAll('tr')).toHaveLength(0);
+      expect(dom.leaderboardEmpty.classList.contains('hidden')).toBe(false);
+      expect(dom.leaderboardTable.classList.contains('hidden')).toBe(true);
+    });
+
+    test('hideLeaderboard hides the dialog and returns focus to the Leaderboard button', () => {
+      document.body.append(dom.leaderboardBtn, dom.leaderboardModal);
+      dom.leaderboardModal.classList.remove('hidden');
+
+      hideLeaderboard();
+
+      expect(dom.leaderboardModal.classList.contains('hidden')).toBe(true);
+      expect(document.activeElement).toBe(dom.leaderboardBtn);
     });
   });
 });
