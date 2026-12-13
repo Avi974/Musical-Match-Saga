@@ -1242,7 +1242,7 @@ describe('gameController flow', () => {
 describe('first-play tutorial flow in startGame and finishTutorialAndStart', () => {
   test('shows tutorial on first play when hasTutorialCompleted returns false and marks completed on finish', () => {
     const storage = require('../src/storage.js');
-    const { startGame, finishTutorialAndStart } = require('../src/gameController.js');
+    const { finishTutorialAndStart } = require('../src/gameController.js');
     storage.hasTutorialCompleted.mockReturnValueOnce(false);
     storage.markTutorialCompleted.mockClear();
 
