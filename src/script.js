@@ -25,7 +25,7 @@ import {
   restartTimerForLevel,
   autoSaveProgress
 } from './gameController.js';
-import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress } from './storage.js';
+import { STORAGE_KEY, getTimerMode, canSave, saveGameProgress, resetTutorialStatus } from './storage.js';
 import { recordKeepGoing, evaluateAchievements, renderAchievementsScreen } from './achievements.js';
 import { KEEP_GOING_MOVES } from './constants.js';
 
@@ -170,7 +170,7 @@ function bindEvents() {
       tutorialLink.addEventListener('click', (e) => {
         e.preventDefault();
         // Reset tutorial status so it shows on the next game
-        localStorage.removeItem('musicalMatchSaga.tutorialCompleted');
+        resetTutorialStatus();
         // Start the game, which will show the tutorial
         startGame();
         hideElement(dom.howToPlayModal);

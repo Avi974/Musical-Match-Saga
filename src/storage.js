@@ -1,6 +1,6 @@
 // storage.js - localStorage utilities for game data persistence
 import { LEVELS } from './levels.js';
-import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, SPECIAL_TYPES } from './constants.js';
+import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE, SPECIAL_TYPES } from './constants.js';
 
 export const STORAGE_KEY = 'musicalMatchSaga';
 // Saves written before versions existed count as version 1. Version 2 stores

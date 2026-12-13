@@ -32,6 +32,8 @@ jest.mock('../src/storage.js', () => ({
   getLeaderboard: jest.fn(() => []),
   canSave: jest.fn(() => true),
   hasTutorialCompleted: jest.fn(() => true),
+  markTutorialCompleted: jest.fn(),
+  resetTutorialStatus: jest.fn(),
   // Real validators, so continueGame's handling of bad saves is tested for real.
   isValidSaveExceptBoard: jest.requireActual('../src/storage.js').isValidSaveExceptBoard,
   isValidBoardState: jest.requireActual('../src/storage.js').isValidBoardState,
@@ -1233,5 +1235,32 @@ describe('gameController flow', () => {
       expect(dom.leaderboardModal.classList.contains('hidden')).toBe(true);
       expect(document.activeElement).toBe(dom.leaderboardBtn);
     });
+  });
+});
+
+
+describe('first-play tutorial flow in startGame and finishTutorialAndStart', () => {
+  test('shows tutorial on first play when hasTutorialCompleted returns false and marks completed on finish', () => {
+    const storage = require('../src/storage.js');
+    const { startGame, finishTutorialAndStart } = require('../src/gameController.js');
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    storage.markTutorialCompleted.mockClear();
+
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+
+    // Pressing Escape completes and persists tutorial status without throwing
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(1);
+
+    // Direct finishTutorialAndStart hides overlay and marks completed
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    finishTutorialAndStart();
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(2);
   });
 });

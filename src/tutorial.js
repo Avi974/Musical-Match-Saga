@@ -240,10 +240,15 @@ function showTutorialStep(stepIndex, onComplete) {
     .map((k) => `<span>${k}</span>`)
     .join(' ');
 
+  const actionHtml = step.highlight === 'swap'
+    ? '<button type="button" class="tutorial-step-action" aria-label="Perform highlighted swap">Swap Highlighted Tiles</button>'
+    : '';
+
   stepContent.innerHTML = `
     <h2 id="tutorial-step-title-${stepIndex}" class="tutorial-step-title">${step.title}</h2>
     <p id="tutorial-step-desc-${stepIndex}" class="tutorial-step-desc">${step.description}</p>
     <p class="tutorial-step-keys">Keyboard: ${keysHtml}</p>
+    ${actionHtml}
     <button class="tutorial-step-skip" aria-label="Skip this step">Skip</button>
   `;
 
@@ -251,24 +256,61 @@ function showTutorialStep(stepIndex, onComplete) {
   overlay.appendChild(closeBtn);
   document.body.appendChild(overlay);
 
-  // Set up skip button
-  const skipBtn = stepContent.querySelector('.tutorial-step-skip');
-  skipBtn.addEventListener('click', () => {
+  if (step.announcement) {
+    announce(step.announcement);
+  }
+
+  const advanceStep = () => {
     if (stepIndex < TUTORIAL_STEPS.length - 1) {
       hideTutorial();
       showTutorialStep(stepIndex + 1, onComplete);
     } else {
-      // Last step - tutorial completed
       hideTutorial();
-      if (onComplete) onComplete();
+      if (onComplete) {
+        onComplete();
+      }
     }
-  });
+  };
+
+  if (step.highlight === 'swap') {
+    const firstCell = document.querySelector('.cell[data-row="2"][data-col="1"]');
+    const secondCell = document.querySelector('.cell[data-row="2"][data-col="2"]');
+    const performHighlightedSwap = () => {
+      if (firstCell && secondCell) {
+        const tmp = firstCell.textContent;
+        firstCell.textContent = secondCell.textContent;
+        secondCell.textContent = tmp;
+        firstCell.dataset.symbol = firstCell.textContent;
+        secondCell.dataset.symbol = secondCell.textContent;
+      }
+      advanceStep();
+    };
+    const actionBtn = stepContent.querySelector('.tutorial-step-action');
+    if (actionBtn) {
+      actionBtn.addEventListener('click', performHighlightedSwap);
+    }
+    [firstCell, secondCell].forEach((cell) => {
+      if (!cell) { return; }
+      cell.tabIndex = 0;
+      cell.addEventListener('click', performHighlightedSwap, { once: true });
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          performHighlightedSwap();
+        }
+      }, { once: true });
+    });
+  }
+
+  // Set up skip button
+  const skipBtn = stepContent.querySelector('.tutorial-step-skip');
+  skipBtn.addEventListener('click', advanceStep);
 
   // Set up keyboard navigation
-  setupKeyboardNavigation(overlay, skipBtn);
+  setupKeyboardNavigation(overlay, skipBtn, onComplete);
 }
 
-function setupKeyboardNavigation(overlay, skipBtn) {
+function setupKeyboardNavigation(overlay, skipBtn, onComplete) {
   const focusableSelectors = [
     'button:not([disabled])',
     '[href]',
@@ -316,12 +358,17 @@ function setupKeyboardNavigation(overlay, skipBtn) {
   skipBtn.tabIndex = 0;
 }
 
-function hideTutorial() {
+export function hideTutorialOverlay() {
+  unhighlightAll();
   const overlay = document.querySelector('.tutorial-overlay');
   if (overlay) {
     overlay.remove();
   }
   removeTutorialStyles();
+}
+
+function hideTutorial() {
+  hideTutorialOverlay();
 }
 
 /**
@@ -339,8 +386,14 @@ export function showTutorial(onComplete) {
   // Set up the tutorial board cells in the DOM before showing the overlay
   setupTutorialBoard();
 
-  resetTutorialStatusWrapper();
-  showTutorialStep(0, onComplete);
+  let completed = false;
+  const finishTutorial = () => {
+    if (completed) { return; }
+    completed = true;
+    markTutorialCompleted();
+    if (onComplete) { onComplete(); }
+  };
+  showTutorialStep(0, finishTutorial);
 }
 
 /** Ensure the game board has tutorial cells pre-populated with a fixed layout
@@ -354,10 +407,11 @@ export function setupTutorialBoard() {
   // This ensures .cell[data-row="2"][data-col="2"] etc. exist in the DOM.
 
   const cellsToCreate = [
-    // Row 2: the key swap area
-    { row: 2, col: 0, symbol: '🥁' },
-    { row: 2, col: 1, symbol: '🎹' },   // piano
-    { row: 2, col: 2, symbol: '🎻' },   // violin - creates match with piano at col 1
+    // Row 2: piano, violin, piano at cols 0-2 (with pianos at (1,1) and (3,1))
+    // so swapping highlighted (2,1) and (2,2) forms a 3-piano match immediately.
+    { row: 2, col: 0, symbol: '🎹' },   // piano
+    { row: 2, col: 1, symbol: '🎻' },   // violin (highlighted)
+    { row: 2, col: 2, symbol: '🎹' },   // piano (highlighted)
     { row: 2, col: 3, symbol: '🎺' },   // trumpet
     { row: 2, col: 4, symbol: '🥁' },   // drum
     { row: 2, col: 5, symbol: '🎷' },   // saxophone
@@ -368,7 +422,7 @@ export function setupTutorialBoard() {
 
     // Other rows - minimal content
     { row: 1, col: 0, symbol: '🎺' },
-    { row: 1, col: 1, symbol: '🥁' },
+    { row: 1, col: 1, symbol: '🎹' },
     { row: 1, col: 2, symbol: '🎵' },
     { row: 1, col: 3, symbol: '🎹' },
     { row: 1, col: 4, symbol: '🥁' },
@@ -422,10 +476,11 @@ export function setupTutorialBoard() {
   ];
 
   // Ensure gameBoard exists and has the right structure
-  if (!dom.gameBoard) { return; }
+  const board = dom.gameBoard || document.getElementById('gameBoard') || document.getElementById('game-board');
+  if (!board) { return; }
 
   // Clear existing board content
-  dom.gameBoard.innerHTML = '';
+  board.innerHTML = '';
 
   // Create cells with proper data attributes for tutorial highlighting
   for (let row = 0; row < 7; row++) {
@@ -452,7 +507,7 @@ export function setupTutorialBoard() {
       };
       cell.classList.add(classMap[cell.textContent] || 'cell-musicalnote');
 
-      dom.gameBoard.appendChild(cell);
+      board.appendChild(cell);
     }
   }
 }
