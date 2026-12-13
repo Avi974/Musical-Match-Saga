@@ -96,7 +96,7 @@ describe('trySwap', () => {
       score: 0,
       totalScore: 0,
     });
-    delete gameState.violinLeft;
+    gameState.objectivesLeft = {};
   });
 
   test.each([0, -1])('does not swap or score when movesLeft is %i', async moves => {
@@ -167,7 +167,7 @@ describe('trySwap', () => {
     expect(gameState.totalScore).toBe(10);
     // Only 2 of the 3 matched cells actually carry the objective's symbol
     // ('🎻'); sourceCell was swapped to '🎻' as part of the match itself.
-    expect(gameState.violinLeft).toBe(3);
+    expect(gameState.objectivesLeft.violin).toBe(3);
     expect(boardMock.dropAndRefill).toHaveBeenCalled();
     expect(boardMock.hasPossibleMoves).toHaveBeenCalled();
     expect(autoSaveProgress).toHaveBeenCalled();

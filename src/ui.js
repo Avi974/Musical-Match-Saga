@@ -50,7 +50,7 @@ export function updateObjectiveCounters(objectiveCountersContainer, objectives, 
   const previousValues = Array.from(objectiveCountersContainer.children, counter => Number(counter.dataset.value));
   objectiveCountersContainer.innerHTML = objectives
     .map((obj, index) => {
-      const left = state[obj.label + 'Left'] ?? obj.count;
+      const left = state.objectivesLeft?.[obj.label] ?? obj.count;
       const previousValue = previousValues[index];
       const decreased = animateChanges && Number.isFinite(previousValue) && left < previousValue;
       const classes = [];
