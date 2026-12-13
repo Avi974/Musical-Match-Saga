@@ -1236,6 +1236,28 @@ describe('gameController flow', () => {
       expect(document.activeElement).toBe(dom.leaderboardBtn);
     });
   });
+
+  test('does not consume moves, time, or lives while the tutorial is shown', () => {
+    storageMock.hasTutorialCompleted.mockReturnValueOnce(false);
+
+    startGame();
+
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(gameState.timerActive).toBe(false);
+    expect(gameState.movesLeft).toBe(0);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+
+    // Escaping the tutorial starts level 1 with its full resources intact.
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(timerMock.startTimer).toHaveBeenCalledTimes(1);
+    expect(gameState.movesLeft).toBe(mockLevels[0].moves);
+    expect(gameState.timer).toBe(mockLevels[0].timer);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+  });
 });
 
 
