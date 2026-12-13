@@ -7,11 +7,10 @@ import {
   updateMovesDisplay,
   updateScoreDisplay,
   updateLivesDisplay,
-  updateTotalScoreDisplay,
   updateHighScoreDisplay,
   updateTimerDisplay
 } from './ui.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard } from './storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard, hasTutorialCompleted, markTutorialCompleted, resetTutorialStatus } from './storage.js';
 import {
   getSafeSymbol,
   hasPossibleMoves,
@@ -22,11 +21,15 @@ import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES } from './constants.js'
 import { gameState, isObjectiveKey, setSelectedCell, resetGameState } from './gameState.js';
 import { handleLevelLose, restoreBestScoreAtStart } from './levelOutcomes.js';
 import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
-import { startTimer, stopTimer, pauseTimerForModal } from './timer.js';
+import { startTimer, stopTimer, pauseTimerForModal, pauseTimer, resumeTimer } from './timer.js';
 import { showKeepGoingModal } from './boardController.js';
 import { wireUpCellEvents } from './events.js';
 import { showElement, hideElement, announce, formatScore } from './utils.js';
 import { reportSaveFailureOnce, showNotice, clearProgressOrReport } from './saveFailureNotice.js';
+import { showTutorial } from './tutorial.js';
+import {
+  updateTotalScoreDisplay
+} from './ui.js';
 import * as dom from './domElements.js';
 
 /* -----------------------------------
@@ -219,7 +222,7 @@ export function showMenu({ moveFocus = true } = {}) {
   // Show/hide continue button, restart button, and play button based on saved progress
   const savedProgress = loadGameProgress();
   if (dom.continueDetail) {
-    if (isValidSaveExceptBoard(savedProgress)) {
+    if (savedProgress && isValidSaveExceptBoard(savedProgress)) {
       const livesLabel = savedProgress.lives === 1 ? 'life' : 'lives';
       dom.continueDetail.textContent =
         `Level ${savedProgress.level} · ${savedProgress.lives} ${livesLabel}`;
@@ -559,9 +562,22 @@ export function startGame() {
   // A fresh game starts a new level, so the one-use-per-level Keep Going
   // offer is available again on level 1.
   gameState.keepGoingUsed = false;
+
+  // Show tutorial on first game only, if not already completed
+  showTutorial(() => {
+    // Tutorial is done (or was already completed) — start the level
+    startLevel(1, 'screen');
+    focusLevelScreen();
+  });
+
+  return cleared;
+}
+
+export function finishTutorialAndStart() {
+  markTutorialCompleted();
+  hideTutorialOverlay();
   startLevel(1, 'screen');
   focusLevelScreen();
-  return cleared;
 }
 
 export function restartGameFromBeginning() {

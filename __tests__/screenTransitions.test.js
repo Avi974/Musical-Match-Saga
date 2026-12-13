@@ -1,5 +1,24 @@
 import { readFileSync } from 'node:fs';
 
+jest.mock('../src/storage.js', () => ({
+  getHighScore: jest.fn(() => 0),
+  saveHighScore: jest.fn(),
+  getHighestLevel: jest.fn(() => 0),
+  saveHighestLevel: jest.fn(),
+  loadGameProgress: jest.fn(() => null),
+  clearGameProgress: jest.fn(),
+  saveGameProgress: jest.fn(),
+  saveLevelStart: jest.fn(() => true),
+  saveTimerMode: jest.fn(() => true),
+  getLeaderboard: jest.fn(() => []),
+  canSave: jest.fn(() => true),
+  hasTutorialCompleted: jest.fn(() => true),
+  markTutorialCompleted: jest.fn(),
+  resetTutorialStatus: jest.fn(),
+  isValidSaveExceptBoard: jest.fn(() => true),
+  isValidBoardState: jest.fn(() => true),
+}));
+
 describe('screen transitions', () => {
   let controller;
   let gameState;
