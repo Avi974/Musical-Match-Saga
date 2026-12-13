@@ -157,6 +157,32 @@ describe('storage.js', () => {
     expect(loadGameProgress()).toBeNull();
   });
 
+  test('loadGameProgress converts an old save with xLeft objective keys', () => {
+    localStorage.setItem('musicalMatchSaga', JSON.stringify({
+      savedProgress: {
+        level: 1,
+        lives: 3,
+        score: 10,
+        totalScore: 10,
+        movesLeft: 8,
+        timer: 20,
+        objectives: { violinLeft: 2, pianoLeft: 0 },
+        boardState: []
+      }
+    }));
+
+    const loaded = loadGameProgress();
+    expect(loaded.objectivesLeft).toEqual({ violin: 2, piano: 0 });
+  });
+
+  test('loadGameProgress ignores a save from an unknown future version', () => {
+    localStorage.setItem('musicalMatchSaga', JSON.stringify({
+      savedProgress: { version: 99, level: 1 }
+    }));
+
+    expect(loadGameProgress()).toBeNull();
+  });
+
   test('saveGameProgress persists gameState fields, boardState, and objective counters', () => {
     const gameState = {
       level: 3,
@@ -165,8 +191,7 @@ describe('storage.js', () => {
       totalScore: 640,
       movesLeft: 8,
       timer: 20,
-      violinLeft: 2,
-      pianoLeft: 0
+      objectivesLeft: { violin: 2, piano: 0 }
     };
     const boardState = [['🎻', '🎹'], ['', '🥁']];
 
@@ -180,8 +205,7 @@ describe('storage.js', () => {
     expect(loaded.movesLeft).toBe(8);
     expect(loaded.timer).toBe(20);
     expect(loaded.boardState).toEqual(boardState);
-    // movesLeft is excluded from objectives despite ending in "Left".
-    expect(loaded.objectives).toEqual({ violinLeft: 2, pianoLeft: 0 });
+    expect(loaded.objectivesLeft).toEqual({ violin: 2, piano: 0 });
   });
 
   test('saveLevelStart writes the best-score baseline it is given, in the same save', () => {
