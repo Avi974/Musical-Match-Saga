@@ -1,9 +1,11 @@
 // storage.js - localStorage utilities for game data persistence
-import { isObjectiveKey } from './gameState.js';
 import { LEVELS } from './levels.js';
 import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE, SPECIAL_TYPES } from './constants.js';
 
 export const STORAGE_KEY = 'musicalMatchSaga';
+// Saves written before versions existed count as version 1. Version 2 stores
+// objective progress in objectivesLeft, keyed by objective label.
+export const SAVE_VERSION = 2;
 // Kept apart from the game save so it survives a new game and doesn't
 // trigger the "changed in another tab" warning.
 const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
@@ -105,6 +107,7 @@ export function saveGameProgress(gameState, boardState) {
     : parsed.savedProgress?.bestScoreAtStart;
 
   parsed.savedProgress = {
+    version: SAVE_VERSION,
     level: gameState.level,
     lives: gameState.lives,
     score: gameState.score,
@@ -114,17 +117,9 @@ export function saveGameProgress(gameState, boardState) {
     boardState: boardState,
     timestamp: Date.now(),
     keepGoingUsed,
+    objectivesLeft: { ...(gameState.objectivesLeft || {}) },
     ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {}),
   };
-
-  // Save objective counters (e.g., violinLeft, pianoLeft, etc.)
-  const objectives = {};
-  for (const key in gameState) {
-    if (isObjectiveKey(key)) {
-      objectives[key] = gameState[key];
-    }
-  }
-  parsed.savedProgress.objectives = objectives;
 
   return writeStore(parsed);
 }
@@ -155,16 +150,35 @@ export function saveLevelStart(level, lives, totalScore, timerMode, keepGoingUse
     movesLeft: config.moves,
     timer: config.timer * (TIMER_MODES[timerMode] || TIMER_MODES.normal).factor,
     keepGoingUsed: keepGoingUsed === true,
+    objectivesLeft: Object.fromEntries(config.objectives.map(({ label, count }) => [label, count])),
     ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {})
   };
-  config.objectives.forEach(({ label, count }) => {
-    progress[label + 'Left'] = count;
-  });
   return saveGameProgress(progress, []);
 }
 
+// Old saves kept objective progress in savedProgress.objectives with keys
+// like "violinLeft". New saves use objectivesLeft with plain labels.
+export function getSavedObjectives(save) {
+  if (save.objectivesLeft && typeof save.objectivesLeft === 'object' && !Array.isArray(save.objectivesLeft)) {
+    return save.objectivesLeft;
+  }
+  if (!save.objectives || typeof save.objectives !== 'object' || Array.isArray(save.objectives)) {
+    return null;
+  }
+  const objectives = {};
+  Object.entries(save.objectives).forEach(([key, count]) => {
+    objectives[key.replace(/Left$/, '')] = count;
+  });
+  return objectives;
+}
+
 export function loadGameProgress() {
-  return readStore().savedProgress || null;
+  const save = readStore().savedProgress;
+  if (!save || typeof save !== 'object' || Array.isArray(save)) {return save || null;}
+  const version = save.version ?? 1;
+  if (!Number.isInteger(version) || version < 1 || version > SAVE_VERSION) {return null;}
+  const objectives = getSavedObjectives(save);
+  return objectives ? { ...save, objectivesLeft: objectives } : save;
 }
 
 export function clearGameProgress() {
@@ -214,19 +228,21 @@ export function isValidBoardState(boardState) {
 export function isValidSaveExceptBoard(save) {
   if (!save || typeof save !== 'object' || Array.isArray(save)) {return false;}
 
+  const version = save.version ?? 1;
+  if (!Number.isInteger(version) || version < 1 || version > SAVE_VERSION) {return false;}
   if (!isWholeNumberInRange(save.level, 1, LEVELS.length)) {return false;}
   if (!isWholeNumberInRange(save.lives, 1, INITIAL_LIVES)) {return false;}
   for (const field of ['movesLeft', 'timer', 'score', 'totalScore']) {
     if (!isNumberAtLeastZero(save[field])) {return false;}
   }
 
-  const objectives = save.objectives;
-  if (!objectives || typeof objectives !== 'object' || Array.isArray(objectives)) {return false;}
-  const expectedKeys = (LEVELS[save.level - 1].objectives || []).map((o) => o.label + 'Left');
+  const objectives = getSavedObjectives(save);
+  if (!objectives) {return false;}
+  const expectedLabels = (LEVELS[save.level - 1].objectives || []).map((o) => o.label);
   const savedKeys = Object.keys(objectives);
-  if (savedKeys.length !== expectedKeys.length) {return false;}
-  return expectedKeys.every(
-    (key) => Object.prototype.hasOwnProperty.call(objectives, key) && isNumberAtLeastZero(objectives[key])
+  if (savedKeys.length !== expectedLabels.length) {return false;}
+  return expectedLabels.every(
+    (label) => Object.prototype.hasOwnProperty.call(objectives, label) && isNumberAtLeastZero(objectives[label])
   );
 }
 
