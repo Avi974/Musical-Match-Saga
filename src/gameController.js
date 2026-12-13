@@ -11,14 +11,14 @@ import {
   updateTimerDisplay,
   updateTotalScoreDisplay
 } from './ui.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard, markTutorialCompleted } from './storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard, hasTutorialCompleted, markTutorialCompleted } from './storage.js';
 import {
   getSafeSymbol,
   hasPossibleMoves,
   generateGameBoard,
   setTileData
 } from './board.js';
-import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES } from './constants.js';
+import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE } from './constants.js';
 import { gameState, setSelectedCell, resetGameState } from './gameState.js';
 import { handleLevelLose, restoreBestScoreAtStart } from './levelOutcomes.js';
 import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
@@ -552,6 +552,36 @@ function setupBoardEvents() {
    GAME FLOW
 ----------------------------------- */
 
+function renderTutorialHud(config) {
+  if (!config) {return;}
+
+  const timerMode = TIMER_MODES[gameState.timerMode] ? gameState.timerMode : DEFAULT_TIMER_MODE;
+  const previewTimer = config.timer ? config.timer * TIMER_MODES[timerMode].factor : 0;
+  const previewObjectivesLeft = {};
+  (config.objectives || []).forEach((objective) => {
+    previewObjectivesLeft[objective.label] = objective.count;
+  });
+
+  if (dom.levelDisplay) {
+    dom.levelDisplay.textContent = 'Level 1';
+  }
+  updateTimerDisplay(dom.timerDisplay, previewTimer);
+  if (timerMode === 'off') {
+    hideElement(dom.timerDisplay);
+  } else {
+    showElement(dom.timerDisplay);
+  }
+  updateMovesDisplay(dom.movesDisplay, config.moves);
+  updateScoreDisplay(dom.scoreDisplay, 0);
+  updateLivesDisplay(dom.livesDisplay, INITIAL_LIVES);
+  updateTotalScoreDisplay(dom.totalScoreDisplay, 0);
+  updateObjectiveCounters(
+    dom.objectiveCounters,
+    config.objectives || [],
+    { objectivesLeft: previewObjectivesLeft }
+  );
+}
+
 export function startGame() {
   if (gameState.isTransitioning) {return false;}
   hideGameOver();
@@ -566,14 +596,48 @@ export function startGame() {
   // offer is available again on level 1.
   gameState.keepGoingUsed = false;
 
-  // Show tutorial on first game only, if not already completed
-  showTutorial(() => {
-    // Tutorial is done (or was already completed) — start the level
+  const level1Config = getLevelConfig(1);
+  const startFirstLevel = () => {
     startLevel(1, 'screen');
     focusLevelScreen();
-  });
+  };
+
+  // Show tutorial on first game only, if not already completed
+  if (!hasTutorialCompleted()) {
+    renderTutorialHud(level1Config);
+    showTutorial(startFirstLevel, {
+      force: true,
+      timerMode: gameState.timerMode,
+      levelConfig: level1Config
+    });
+  } else {
+    startFirstLevel();
+  }
 
   return cleared;
+}
+
+export function replayTutorial() {
+  if (gameState.isTransitioning) {return;}
+
+  const hadSavedGame = Boolean(loadGameProgress());
+  hideGameOver();
+  stopTimer(gameState);
+  gameState.timerActive = false;
+  showGameUI();
+
+  const level1Config = getLevelConfig(1);
+  renderTutorialHud(level1Config);
+
+  showTutorial(() => {
+    if (hadSavedGame) {
+      showMenu();
+    } else {
+      resetGame();
+      startLevel(1, 'screen');
+      focusLevelScreen();
+    }
+  }, { force: true, timerMode: gameState.timerMode, levelConfig: level1Config });
 }
 
 export function finishTutorialAndStart() {

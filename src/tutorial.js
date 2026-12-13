@@ -2,6 +2,10 @@
 
 import { announce } from './utils.js';
 import * as dom from './domElements.js';
+import { setTileData } from './board.js';
+import { TIMER_MODES, DEFAULT_TIMER_MODE } from './constants.js';
+import { gameState } from './gameState.js';
+import { getLevelConfig } from './levels.js';
 import { hasTutorialCompleted, markTutorialCompleted, resetTutorialStatus } from './storage.js';
 
 /**
@@ -30,49 +34,86 @@ export function resetTutorialStatusWrapper() {
 // Aborts the listeners attached to board cells for the current step, so a
 // closed or skipped tutorial cannot be reopened by activating a cell later.
 let stepAbortController = null;
+let previouslyFocusedElement = null;
+let hiddenBackgroundElements = [];
 
-/** Tutorial step configurations */
-const TUTORIAL_STEPS = [
-  {
-    id: 'make-swap',
-    title: 'Make Your First Match',
-    description:
-      'Swap two adjacent tiles to create a match of 3 or more identical symbols. ' +
-      'Try swapping the violin tile next to the piano tile to make a match!',
-    highlight: 'swap',
-    announcement: 'Swap two adjacent tiles to make a match',
-    keyBindings: ['Left/Right arrows to navigate, Enter to select'],
-  },
-  {
-    id: 'objectives',
-    title: 'Check the Objectives',
-    description:
-      'Above the board you\'ll see objectives — the items you need to collect. ' +
-      'In this level, collect 5 violins and 5 pianos. Watch the counters above the board!',
-    highlight: 'objectives',
-    announcement: 'Check the objectives above the board',
-    keyBindings: ['Tab to navigate HUD, Esc to close'],
-  },
-  {
-    id: 'moves-timer',
-    title: 'Watch the Moves and Timer',
-    description:
-      'You have 15 moves to complete the objectives. The timer counts down from 75 seconds. ' +
-      'Watch both — running out of moves or time ends the level!',
-    highlight: 'moves-timer',
-    announcement: 'Watch the moves and timer',
-    keyBindings: ['Tab moves between moves, timer, and score'],
-  },
-  {
-    id: 'lives',
-    title: 'Lives',
-    description:
-      'You start with 5 lives. Losing all lives ends the level. Make matches wisely!',
-    highlight: 'lives',
-    announcement: 'Watch your lives counter',
-    keyBindings: ['Tab to navigate HUD elements'],
-  },
-];
+function resolveTimerMode(timerMode) {
+  if (timerMode && TIMER_MODES[timerMode]) {
+    return timerMode;
+  }
+  if (gameState.timerMode && TIMER_MODES[gameState.timerMode]) {
+    return gameState.timerMode;
+  }
+  return DEFAULT_TIMER_MODE;
+}
+
+function buildTutorialSteps(options = {}) {
+  const levelConfig = options.levelConfig || getLevelConfig(1);
+  const moves = levelConfig?.moves ?? 15;
+  const baseTimer = levelConfig?.timer ?? 75;
+  const timerMode = resolveTimerMode(options.timerMode);
+  const timerFactor = TIMER_MODES[timerMode].factor;
+  const timerSeconds = baseTimer * timerFactor;
+
+  const objectivesSummary = Array.isArray(levelConfig?.objectives) && levelConfig.objectives.length > 0
+    ? levelConfig.objectives.map((o) => `${o.count} ${o.label}${o.count === 1 ? '' : 's'}`).join(' and ')
+    : '5 violins and 5 pianos';
+
+  const movesTimerStep = timerMode === 'off'
+    ? {
+      id: 'moves-timer',
+      title: 'Watch Your Moves',
+      description:
+        `You have ${moves} moves to complete the objectives. The timer is turned off in your settings, ` +
+        'so take your time. Running out of moves ends the level!',
+      highlight: 'moves',
+      announcement: 'Watch your moves counter',
+      keyBindings: ['Tab to move between controls, Esc to close'],
+    }
+    : {
+      id: 'moves-timer',
+      title: 'Watch the Moves and Timer',
+      description:
+        `You have ${moves} moves to complete the objectives. The timer counts down from ${timerSeconds} seconds. ` +
+        'Watch both: running out of moves or time ends the level!',
+      highlight: 'moves-timer',
+      announcement: 'Watch the moves and timer',
+      keyBindings: ['Tab to move between controls, Esc to close'],
+    };
+
+  return [
+    {
+      id: 'make-swap',
+      title: 'Make Your First Match',
+      description:
+        'Swap two adjacent tiles to create a match of 3 or more identical symbols. ' +
+        'Try swapping the violin tile next to the piano tile to make a match!',
+      highlight: 'swap',
+      announcement: 'Swap two adjacent tiles to make a match',
+      keyBindings: ['Tab to move between controls, Enter or Space to swap, Esc to close'],
+    },
+    {
+      id: 'objectives',
+      title: 'Check the Objectives',
+      description:
+        'Above the board you\'ll see objectives, the items you need to collect. ' +
+        `In this level, collect ${objectivesSummary}. Watch the counters above the board!`,
+      highlight: 'objectives',
+      announcement: 'Check the objectives above the board',
+      keyBindings: ['Tab to move between controls, Esc to close'],
+    },
+    movesTimerStep,
+    {
+      id: 'lives',
+      title: 'Lives',
+      description:
+        'You start with 5 lives. Losing all lives ends the level. Make matches wisely!',
+      highlight: 'lives',
+      announcement: 'Watch your lives counter',
+      keyBindings: ['Tab to move between controls, Esc to close'],
+    },
+  ];
+}
 
 function insertTutorialStyles() {
   if (document.getElementById('tutorial-styles')) { return; }
@@ -191,14 +232,49 @@ function unhighlightAll() {
   highlighted.forEach((el) => el.classList.remove('tutorial-highlight'));
 }
 
-function showTutorialStep(stepIndex, onComplete) {
+function markBackgroundInert(overlay) {
+  restoreBackgroundInert();
+  const siblings = Array.from(document.body.children).filter(
+    (el) => el !== overlay && el.id !== 'srAnnouncements'
+  );
+  hiddenBackgroundElements = siblings.map((el) => {
+    const prevAriaHidden = el.getAttribute('aria-hidden');
+    const prevInert = el.inert;
+    el.setAttribute('aria-hidden', 'true');
+    el.inert = true;
+    return { el, prevAriaHidden, prevInert };
+  });
+}
+
+function restoreBackgroundInert() {
+  hiddenBackgroundElements.forEach(({ el, prevAriaHidden, prevInert }) => {
+    if (prevAriaHidden === null) {
+      el.removeAttribute('aria-hidden');
+    } else {
+      el.setAttribute('aria-hidden', prevAriaHidden);
+    }
+    el.inert = Boolean(prevInert);
+  });
+  hiddenBackgroundElements = [];
+}
+
+function restorePreviousFocus() {
+  const target = previouslyFocusedElement;
+  previouslyFocusedElement = null;
+  if (target && target !== document.body && document.contains(target) && typeof target.focus === 'function') {
+    target.focus();
+  }
+}
+
+function showTutorialStep(stepIndex, onComplete, steps) {
   insertTutorialStyles();
 
   if (stepAbortController) { stepAbortController.abort(); }
   stepAbortController = new AbortController();
   const { signal } = stepAbortController;
 
-  const step = TUTORIAL_STEPS[stepIndex];
+  const activeSteps = steps || buildTutorialSteps();
+  const step = activeSteps[stepIndex];
 
   // Unhighlight everything first
   unhighlightAll();
@@ -212,6 +288,8 @@ function showTutorialStep(stepIndex, onComplete) {
   } else if (step.highlight === 'moves-timer') {
     highlightElement('#movesDisplay');
     highlightElement('#timerDisplay');
+  } else if (step.highlight === 'moves') {
+    highlightElement('#movesDisplay');
   } else if (step.highlight === 'lives') {
     highlightElement('#livesDisplay');
   }
@@ -223,22 +301,24 @@ function showTutorialStep(stepIndex, onComplete) {
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', `tutorial-step-title-${stepIndex}`);
   overlay.setAttribute('aria-describedby', `tutorial-step-desc-${stepIndex}`);
+  overlay.tabIndex = -1;
 
   // Close button
   const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
   closeBtn.className = 'tutorial-close';
   closeBtn.setAttribute('aria-label', 'Close tutorial');
   closeBtn.innerHTML = '×';
-  closeBtn.addEventListener('click', () => { hideTutorial(); if (onComplete) { onComplete(); } });
+  closeBtn.addEventListener('click', () => {
+    hideTutorial();
+    restorePreviousFocus();
+    if (onComplete) { onComplete(); }
+  });
 
   // Step content
   const stepContent = document.createElement('div');
   stepContent.className = 'tutorial-step';
   stepContent.setAttribute('id', `tutorial-step-${stepIndex}`);
-  stepContent.setAttribute('role', 'dialog');
-  stepContent.setAttribute('aria-modal', 'true');
-  stepContent.setAttribute('aria-labelledby', `tutorial-step-title-${stepIndex}`);
-  stepContent.setAttribute('aria-describedby', `tutorial-step-desc-${stepIndex}`);
 
   // Key bindings
   const keysHtml = step.keyBindings
@@ -254,23 +334,25 @@ function showTutorialStep(stepIndex, onComplete) {
     <p id="tutorial-step-desc-${stepIndex}" class="tutorial-step-desc">${step.description}</p>
     <p class="tutorial-step-keys">Keyboard: ${keysHtml}</p>
     ${actionHtml}
-    <button class="tutorial-step-skip" aria-label="Skip this step">Skip</button>
+    <button type="button" class="tutorial-step-skip" aria-label="Skip this step">Skip</button>
   `;
 
   overlay.appendChild(stepContent);
   overlay.appendChild(closeBtn);
   document.body.appendChild(overlay);
+  markBackgroundInert(overlay);
 
   if (step.announcement) {
     announce(step.announcement);
   }
 
   const advanceStep = () => {
-    if (stepIndex < TUTORIAL_STEPS.length - 1) {
+    if (stepIndex < activeSteps.length - 1) {
       hideTutorial();
-      showTutorialStep(stepIndex + 1, onComplete);
+      showTutorialStep(stepIndex + 1, onComplete, activeSteps);
     } else {
       hideTutorial();
+      restorePreviousFocus();
       if (onComplete) {
         onComplete();
       }
@@ -282,11 +364,12 @@ function showTutorialStep(stepIndex, onComplete) {
     const secondCell = document.querySelector('.cell[data-row="2"][data-col="2"]');
     const performHighlightedSwap = () => {
       if (firstCell && secondCell) {
-        const tmp = firstCell.textContent;
-        firstCell.textContent = secondCell.textContent;
-        secondCell.textContent = tmp;
-        firstCell.dataset.symbol = firstCell.textContent;
-        secondCell.dataset.symbol = secondCell.textContent;
+        const firstSymbol = firstCell.textContent;
+        const secondSymbol = secondCell.textContent;
+        setTileData(firstCell, { symbol: secondSymbol, special: null });
+        setTileData(secondCell, { symbol: firstSymbol, special: null });
+        firstCell.dataset.symbol = secondSymbol;
+        secondCell.dataset.symbol = firstSymbol;
       }
       advanceStep();
     };
@@ -296,7 +379,6 @@ function showTutorialStep(stepIndex, onComplete) {
     }
     [firstCell, secondCell].forEach((cell) => {
       if (!cell) { return; }
-      cell.tabIndex = 0;
       cell.addEventListener('click', performHighlightedSwap, { once: true, signal });
       cell.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -311,7 +393,7 @@ function showTutorialStep(stepIndex, onComplete) {
   const skipBtn = stepContent.querySelector('.tutorial-step-skip');
   skipBtn.addEventListener('click', advanceStep);
 
-  // Set up keyboard navigation
+  // Set up keyboard navigation and focus trap
   setupKeyboardNavigation(overlay, skipBtn, onComplete);
 }
 
@@ -325,31 +407,54 @@ function setupKeyboardNavigation(overlay, skipBtn, onComplete) {
     '[tabindex]:not([tabindex="-1"])',
   ];
 
-  const focusableElements = overlay.querySelectorAll(
-    focusableSelectors.join(', ')
+  const getFocusableElements = () => Array.from(
+    overlay.querySelectorAll(focusableSelectors.join(', '))
   );
 
-  let tabIndex = 0;
-
-  function focusPrevious() {
-    tabIndex =
-      (tabIndex - 1 + focusableElements.length) % focusableElements.length;
-    focusableElements[tabIndex].focus();
+  // Move focus into the dialog on entry
+  const initialFocusables = getFocusableElements();
+  if (initialFocusables.length > 0) {
+    initialFocusables[0].focus();
+  } else {
+    overlay.focus();
   }
 
   overlay.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === ' ') {
+    const focusableElements = getFocusableElements();
+    if (e.key === 'Tab') {
       e.preventDefault();
-      if (focusableElements[tabIndex] === skipBtn || 
-          (focusableElements.length > 0 && document.activeElement === skipBtn)) {
-        skipBtn.click();
+      if (focusableElements.length === 0) {
+        overlay.focus();
+        return;
+      }
+      const currentIndex = focusableElements.indexOf(document.activeElement);
+      let nextIndex;
+      if (e.shiftKey) {
+        nextIndex = currentIndex <= 0 ? focusableElements.length - 1 : currentIndex - 1;
+      } else {
+        nextIndex = currentIndex === -1 || currentIndex >= focusableElements.length - 1
+          ? 0
+          : currentIndex + 1;
+      }
+      focusableElements[nextIndex].focus();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (focusableElements.length > 0) {
+        const currentIndex = focusableElements.indexOf(document.activeElement);
+        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % focusableElements.length;
+        focusableElements[nextIndex].focus();
       }
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      focusPrevious();
+      if (focusableElements.length > 0) {
+        const currentIndex = focusableElements.indexOf(document.activeElement);
+        const prevIndex = currentIndex <= 0 ? focusableElements.length - 1 : currentIndex - 1;
+        focusableElements[prevIndex].focus();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       hideTutorial();
+      restorePreviousFocus();
       if (onComplete) { onComplete(); }
     }
   });
@@ -364,6 +469,7 @@ export function hideTutorialOverlay() {
     stepAbortController = null;
   }
   unhighlightAll();
+  restoreBackgroundInert();
   const overlay = document.querySelector('.tutorial-overlay');
   if (overlay) {
     overlay.remove();
@@ -377,18 +483,24 @@ function hideTutorial() {
 
 /**
  * Show the tutorial, calling onComplete when the player finishes or skips.
- * If the tutorial was already completed, calls onComplete immediately.
+ * If the tutorial was already completed and options.force is not set, calls
+ * onComplete immediately.
  * @param {Function} onComplete - Called when tutorial is done
+ * @param {Object} [options] - Optional configuration ({ force, timerMode, levelConfig })
  */
-export function showTutorial(onComplete) {
-  // If already completed, skip straight to game
-  if (hasCompletedTutorial()) {
+export function showTutorial(onComplete, options = {}) {
+  // If already completed, skip straight to game unless explicitly replaying
+  if (!options.force && hasCompletedTutorial()) {
     if (onComplete) { onComplete(); }
     return;
   }
 
+  previouslyFocusedElement = document.activeElement;
+
   // Set up the tutorial board cells in the DOM before showing the overlay
   setupTutorialBoard();
+
+  const steps = buildTutorialSteps(options);
 
   let completed = false;
   const finishTutorial = () => {
@@ -397,7 +509,7 @@ export function showTutorial(onComplete) {
     markTutorialCompleted();
     if (onComplete) { onComplete(); }
   };
-  showTutorialStep(0, finishTutorial);
+  showTutorialStep(0, finishTutorial, steps);
 }
 
 /** Ensure the game board has tutorial cells pre-populated with a fixed layout
@@ -486,32 +598,23 @@ export function setupTutorialBoard() {
   // Clear existing board content
   board.innerHTML = '';
 
-  // Create cells with proper data attributes for tutorial highlighting
+  // Create cells with proper data attributes for tutorial highlighting.
+  // Keep background cells out of the keyboard tab order while the modal is open.
   for (let row = 0; row < 7; row++) {
     for (let col = 0; col < 7; col++) {
       const cell = document.createElement('div');
       cell.classList.add('cell');
       cell.dataset.row = row;
       cell.dataset.col = col;
-      cell.tabIndex = 0;
+      cell.tabIndex = -1;
       cell.setAttribute('role', 'button');
-      cell.draggable = true;
+      cell.draggable = false;
 
       const sym = cellsToCreate.find(c => c.row === row && c.col === col);
-      cell.textContent = sym ? sym.symbol : '🎵';
-
-      // Add class based on symbol for styling
-      const classMap = {
-        '🎵': 'cell-musicalnote',
-        '🎹': 'cell-piano',
-        '🎻': 'cell-violin',
-        '🎺': 'cell-trumpet',
-        '🥁': 'cell-drum',
-        '🎷': 'cell-saxophone'
-      };
-      cell.classList.add(classMap[cell.textContent] || 'cell-musicalnote');
-
+      const symbol = sym ? sym.symbol : '🎵';
       board.appendChild(cell);
+      setTileData(cell, { symbol, special: null });
+      cell.dataset.symbol = symbol;
     }
   }
 }

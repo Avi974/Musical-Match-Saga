@@ -22,6 +22,7 @@ jest.mock('../src/gameController.js', () => ({
   showMenu: jest.fn(),
   hideGameOver: jest.fn(),
   startGame: jest.fn(),
+  replayTutorial: jest.fn(),
   continueGame: jest.fn(),
   restartLevel: jest.fn(),
   nextLevel: jest.fn(),
@@ -177,6 +178,17 @@ describe('script.js entry point', () => {
     byId('closeHowToPlay').click();
 
     expect(isHidden('howToPlayModal')).toBe(true);
+  });
+
+  test('Play the tutorial link in How to Play hides the modal and calls replayTutorial without starting a fresh game', () => {
+    byId('howToPlayBtn').click();
+    expect(isHidden('howToPlayModal')).toBe(false);
+
+    byId('playTutorialLink').click();
+
+    expect(isHidden('howToPlayModal')).toBe(true);
+    expect(gc.replayTutorial).toHaveBeenCalledTimes(1);
+    expect(gc.startGame).not.toHaveBeenCalled();
   });
 
   test('Leaderboard button opens its dialog, and close and Escape hide it', () => {
