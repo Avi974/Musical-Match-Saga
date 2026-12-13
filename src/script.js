@@ -164,6 +164,19 @@ function bindEvents() {
       hideElement(dom.howToPlayModal);
     });
   }
+  if (dom.howToPlayModal) {
+    const tutorialLink = dom.howToPlayModal.querySelector('#playTutorialLink');
+    if (tutorialLink) {
+      tutorialLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        // Reset tutorial status so it shows on the next game
+        localStorage.removeItem('musicalMatchSaga.tutorialCompleted');
+        // Start the game, which will show the tutorial
+        startGame();
+        hideElement(dom.howToPlayModal);
+      });
+    }
+  }
 
   // Achievements screen events
   if (dom.achievementsBtn) {

@@ -31,6 +31,7 @@ jest.mock('../src/storage.js', () => ({
   saveTimerMode: jest.fn(() => true),
   getLeaderboard: jest.fn(() => []),
   canSave: jest.fn(() => true),
+  hasTutorialCompleted: jest.fn(() => true),
   // Real validators, so continueGame's handling of bad saves is tested for real.
   isValidSaveExceptBoard: jest.requireActual('../src/storage.js').isValidSaveExceptBoard,
   isValidBoardState: jest.requireActual('../src/storage.js').isValidBoardState,

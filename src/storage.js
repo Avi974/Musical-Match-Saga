@@ -1,6 +1,6 @@
 // storage.js - localStorage utilities for game data persistence
 import { LEVELS } from './levels.js';
-import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE, SPECIAL_TYPES } from './constants.js';
+import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, SPECIAL_TYPES } from './constants.js';
 
 export const STORAGE_KEY = 'musicalMatchSaga';
 // Saves written before versions existed count as version 1. Version 2 stores
@@ -13,6 +13,10 @@ const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
 // game or a damaged save cannot wipe it. It holds only finished games.
 export const LEADERBOARD_KEY = 'musicalMatchSaga.leaderboard';
 export const LEADERBOARD_LIMIT = 10;
+
+// Tutorial completion key - kept apart from the game save so starting a new
+// game or a damaged save cannot wipe it. It only needs to persist once.
+export const TUTORIAL_COMPLETED_KEY = 'musicalMatchSaga.tutorialCompleted';
 
 export function readStore() {
   try {
@@ -53,6 +57,31 @@ function cleanHighScore(value) {
   return Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+// Tutorial completion state
+export function hasTutorialCompleted() {
+  try {
+    const data = localStorage.getItem(TUTORIAL_COMPLETED_KEY);
+    return data === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markTutorialCompleted() {
+  try {
+    localStorage.setItem(TUTORIAL_COMPLETED_KEY, 'true');
+  } catch {
+    // storage may be blocked; don't crash
+  }
+}
+
+export function resetTutorialStatus() {
+  try {
+    localStorage.removeItem(TUTORIAL_COMPLETED_KEY);
+  } catch {
+    // storage may be blocked; don't crash
+  }
+}
 // A usable highest level is a whole number from 0 to LEVELS.length; anything else counts as 0.
 function cleanHighestLevel(value) {
   return isWholeNumberInRange(value, 0, LEVELS.length) ? value : 0;
