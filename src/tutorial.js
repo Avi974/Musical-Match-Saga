@@ -267,9 +267,9 @@ function restorePreviousFocus() {
 }
 
 function showTutorialStep(stepIndex, onComplete, steps) {
+  hideTutorialOverlay();
   insertTutorialStyles();
 
-  if (stepAbortController) { stepAbortController.abort(); }
   stepAbortController = new AbortController();
   const { signal } = stepAbortController;
 

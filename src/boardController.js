@@ -37,7 +37,31 @@ import { recordSwap, recordMatchInfo, recordMatchGroup, recordChain, recordClear
 import { pauseTimerForModal } from './timer.js';
 
 // These will be injected from script.js
-let gameBoard, movesDisplay, scoreDisplay, totalScoreDisplay;
+let gameBoard, movesDisplay, scoreDisplay, totalScoreDisplay, matchesDisplay;
+
+function isZen() {
+  return gameState.mode === 'zen';
+}
+
+// A swap captures the session it started in. Navigation (Home) or ending a
+// Zen session invalidates that session while the swap is still awaiting
+// animation; the continuation must then abort all bookkeeping rather than
+// read the *new* mode and treat a stale Zen result as a level move.
+function captureSwapSession() {
+  return {
+    sessionId: gameState.sessionId || 0,
+    mode: gameState.mode,
+    level: gameState.level
+  };
+}
+
+function isStaleSwap(session) {
+  return Boolean(session) && (
+    session.sessionId !== (gameState.sessionId || 0) ||
+    session.mode !== gameState.mode ||
+    session.level !== gameState.level
+  );
+}
 
 /**
  * Injects DOM and UI dependencies for the board controller.
@@ -48,6 +72,7 @@ export function setBoardControllerDeps(deps) {
   movesDisplay = deps.movesDisplay;
   scoreDisplay = deps.scoreDisplay;
   totalScoreDisplay = deps.totalScoreDisplay;
+  matchesDisplay = deps.matchesDisplay;
 }
 
 function getGroupCells(group) {
@@ -146,8 +171,11 @@ function collectSpecialClears(initialCells, initialQueue, cellGrid, allCells, pr
  * @param {HTMLElement} targetCell
  */
 export async function trySwap(sourceCell, targetCell) {
-  if (gameState.isTransitioning || gameState.isResolving || gameState.levelComplete || !gameState.timerActive || gameState.movesLeft <= 0) {return;}
+  // Zen has no move limit, so running out of moves can never block a swap.
+  if (gameState.isTransitioning || gameState.isResolving || gameState.levelComplete || !gameState.timerActive || (!isZen() && gameState.movesLeft <= 0)) {return;}
   gameState.isResolving = true;
+  const session = captureSwapSession();
+  const wasZen = session.mode === 'zen';
 
   try {
     // Clear any tap selection, including a stale copy no longer in gameState
@@ -157,41 +185,45 @@ export async function trySwap(sourceCell, targetCell) {
     });
     setSelectedCell(null);
 
-    const swapResult = await swapAndCheckMatch(sourceCell, targetCell);
-    if (gameState.levelComplete) {return;}
+    const swapResult = await swapAndCheckMatch(sourceCell, targetCell, session);
+    if (gameState.levelComplete || isStaleSwap(session)) {return;}
 
     if (swapResult) {
       recordSwap();
-      const result = await resolveAllMatchesAndDrop(swapResult);
-      if (gameState.levelComplete) {return;}
+      const result = await resolveAllMatchesAndDrop(swapResult, session);
+      if (gameState.levelComplete || isStaleSwap(session)) {return;}
       const { scoreGained, matchedCounts, config } = result;
       updateScoreAndObjectives(scoreGained, matchedCounts, config);
       recordMatchInfo(matchedCounts);
       evaluateAchievements();
 
-      // Auto-save progress after each valid move
-      autoSaveProgress();
+      // Auto-save progress after each valid move (never in Zen mode,
+      // whose progress must not touch the saved level game). Decide from
+      // the mode captured at swap start, not the current mode: the player
+      // may have gone Home (or ended the Zen session) during the awaits.
+      if (!wasZen) {autoSaveProgress();}
 
-      if (checkWinCondition(config)) {
+      if (!wasZen && checkWinCondition(config)) {
         await wait(250); // Animation delay for match clear
-        if (gameState.levelComplete) {return;}
+        if (gameState.levelComplete || isStaleSwap(session)) {return;}
         const { handleLevelWin } = await import('./levelOutcomes.js');
-        if (!gameState.levelComplete) {handleLevelWin();}
+        if (!gameState.levelComplete && !isStaleSwap(session)) {handleLevelWin();}
         return;
       }
     }
 
     // Timeout also applies to a reverted swap. A valid last-second move
     // gets its win check first, even when it used the final move.
-    const timedOut = gameState.timerMode !== 'off' && gameState.timer <= 0;
-    if (gameState.movesLeft <= 0 || timedOut) {
+    // Zen mode never ends this way: there is no timer and no move limit.
+    const timedOut = !wasZen && gameState.timerMode !== 'off' && gameState.timer <= 0;
+    if (!wasZen && (gameState.movesLeft <= 0 || timedOut)) {
       if (!timedOut && !isKeepGoingUsed()) {
         gameState.modalWasRunning = pauseTimerForModal(gameState);
         showKeepGoingModal();
         return;
       }
       const { handleLevelLose } = await import('./levelOutcomes.js');
-      if (gameState.levelComplete) {return;}
+      if (gameState.levelComplete || isStaleSwap(session)) {return;}
       const restartLevelModal = document.getElementById('restartLevelModal');
       const confirmRestartBtn = document.getElementById('confirmRestartBtn');
       const confirmNextLevelBtn = document.getElementById('confirmNextLevelBtn');
@@ -209,7 +241,7 @@ export async function trySwap(sourceCell, targetCell) {
  * @param {HTMLElement} targetCell
  * @returns {Promise<{sourceCell: HTMLElement, targetCell: HTMLElement, specialSwap: boolean}|null>}
  */
-async function swapAndCheckMatch(sourceCell, targetCell) {
+async function swapAndCheckMatch(sourceCell, targetCell, session = null) {
   const sourceBefore = getTileData(sourceCell);
   const targetBefore = getTileData(targetCell);
   const isBothSpecial = Boolean(sourceBefore.special && targetBefore.special);
@@ -222,7 +254,7 @@ async function swapAndCheckMatch(sourceCell, targetCell) {
   updateCellClass(sourceCell);
   updateCellClass(targetCell);
   await wait(180);
-  if (gameState.levelComplete) {return null;}
+  if (gameState.levelComplete || isStaleSwap(session)) {return null;}
 
   if (!specialSwap) {
     const matches = findMatches(gameBoard, BOARD_SIZE);
@@ -238,9 +270,14 @@ async function swapAndCheckMatch(sourceCell, targetCell) {
     }
   }
 
-  // Decrement movesLeft and update display for a valid swap
-  gameState.movesLeft = Math.max(0, gameState.movesLeft - 1);
-  updateMovesDisplay(movesDisplay, gameState.movesLeft);
+  // Decrement movesLeft and update display for a valid swap (Zen has no
+  // move limit to spend). Use the mode captured at swap start: if the
+  // session changed, the stale check above already returned, and a Zen
+  // swap must never spend the new session's moves.
+  if (session ? session.mode !== 'zen' : !isZen()) {
+    gameState.movesLeft = Math.max(0, gameState.movesLeft - 1);
+    updateMovesDisplay(movesDisplay, gameState.movesLeft);
+  }
   return { sourceCell, targetCell, specialSwap };
 }
 
@@ -299,10 +336,11 @@ function resolveSpecialSwapClears(sourceCell, targetCell, cellGrid, allCells) {
  * @param {{sourceCell: HTMLElement, targetCell: HTMLElement, specialSwap: boolean}} [swapContext]
  * @returns {Promise<{scoreGained: number, matchedCounts: Object, config: Object}>}
  */
-async function resolveAllMatchesAndDrop(swapContext = null) {
+async function resolveAllMatchesAndDrop(swapContext = null, session = null) {
   let scoreGained = 0;
   let chainCount = 0;
-  const config = getLevelConfig(gameState.level);
+  // Zen has no objectives, so it borrows no level's targets.
+  const config = (session ? session.mode === 'zen' : isZen()) ? { objectives: [] } : getLevelConfig(gameState.level);
   const matchedCounts = {};
   config.objectives.forEach(obj => { matchedCounts[obj.label] = 0; });
 
@@ -311,6 +349,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
   let currentSwapContext = swapContext;
 
   while (pendingSpecialSwap || matches.length > 0) {
+    if (isStaleSwap(session)) {return { scoreGained, matchedCounts, config };}
     chainCount++;
     recordChain(chainCount);
     const cellGrid = getCellGrid(gameBoard, BOARD_SIZE);
@@ -331,6 +370,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     } else {
       for (const group of matches) {
         const cells = getGroupCells(group);
+        gameState.matchCount = (gameState.matchCount || 0) + 1;
         recordMatchGroup(cells.length);
         const matchScore = scoreForMatch(cells.length);
         scoreGained += matchScore;
@@ -409,6 +449,9 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     }
 
     const comboLevel = matches.length > 0 ? getComboLevel(matches, chainCount) : (chainCount > 1 ? chainCount : 1);
+    if (comboLevel > (gameState.longestCombo || 0)) {
+      gameState.longestCombo = comboLevel;
+    }
     const comboBonus = matches.length > 0 ? getComboBonus(matches, chainCount) : (chainCount > 1 ? chainCount * 20 : 0);
     if (comboBonus > 0) {
       scoreGained += comboBonus;
@@ -445,7 +488,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
 
     if (!reduceMotion) {
       await wait(MATCH_CLEAR_DURATION_MS);
-      if (gameState.levelComplete) {return { scoreGained, matchedCounts, config };}
+      if (gameState.levelComplete || isStaleSwap(session)) {return { scoreGained, matchedCounts, config };}
     }
 
     for (const cell of cellsToClear) {
@@ -461,7 +504,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     if (!reduceMotion) {
       await wait(TILE_DROP_DURATION_MS);
       clearDropClasses(gameBoard);
-      if (gameState.levelComplete) {return { scoreGained, matchedCounts, config };}
+      if (gameState.levelComplete || isStaleSwap(session)) {return { scoreGained, matchedCounts, config };}
     }
     wireUpCellEvents(
       gameBoard,
@@ -476,7 +519,7 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     matches = findMatches(gameBoard, BOARD_SIZE);
     if (matches.length === 0 && !hasPossibleMoves(gameBoard, BOARD_SIZE)) {
       const { reshuffleBoard } = await import('./board.js');
-      if (gameState.levelComplete) {return { scoreGained, matchedCounts, config };}
+      if (gameState.levelComplete || isStaleSwap(session)) {return { scoreGained, matchedCounts, config };}
       reshuffleBoard(gameBoard, BOARD_SIZE, SYMBOLS, getSafeSymbol, hasPossibleMoves, () => wireUpCellEvents(
         gameBoard,
         BOARD_SIZE,
@@ -504,6 +547,13 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
   gameState.totalScore += scoreGained;
   updateScoreDisplay(scoreDisplay, gameState.score);
   updateTotalScoreDisplay(totalScoreDisplay, gameState.totalScore);
+  if (matchesDisplay) {
+    matchesDisplay.textContent = `Matches: ${gameState.matchCount || 0}`;
+  }
+  if (isZen()) {
+    // Score and the match count are all Zen tracks: no objectives to move.
+    return;
+  }
   gameState.objectivesLeft = gameState.objectivesLeft || {};
   config.objectives.forEach(obj => {
     const left = gameState.objectivesLeft[obj.label];
@@ -522,6 +572,7 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
  * @returns {boolean}
  */
 function checkWinCondition(config) {
+  if (isZen()) {return false;}
   return config.objectives.every(obj => gameState.objectivesLeft?.[obj.label] === 0);
 }
 

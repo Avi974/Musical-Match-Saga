@@ -111,6 +111,7 @@
                     </span>
                     <span id="continueDetail" class="continue-detail"></span>
                 </button>
+                <button id="zenBtn"><span class="menu-icon" aria-hidden="true">🧘</span>Zen mode</button>
                 <button id="howToPlayBtn"><span class="menu-icon" aria-hidden="true">ℹ️</span>How to Play</button>
                 <button id="achievementsBtn">Achievements</button>
                 <button id="leaderboardBtn"><span class="menu-icon" aria-hidden="true">🏆</span>Leaderboard</button>
@@ -140,9 +141,11 @@
                     <div class="moves-score-timer-row">
                         <div id="movesDisplay" class="hidden moves-horizontal" aria-live="polite">Moves: 0</div>
                         <div id="scoreDisplay" class="hidden score-horizontal" aria-live="polite">Score: 0</div>
+                        <div id="matchesDisplay" class="hidden matches-horizontal" aria-live="polite">Matches: 0</div>
                         <div id="timerDisplay" class="hidden timer-horizontal">Time: 0s</div>
                     </div>
                     <div id="totalScoreDisplay" class="hidden total-score" aria-live="polite">Total Score: 0</div>
+                    <button id="endZenSessionBtn" class="hidden zen-end-btn">End session</button>
                 </div>
             </div>
             <div id="game-board-wrapper">
@@ -220,6 +223,20 @@
             </div>
         </div>
 
+        <!-- ZEN SESSION SUMMARY MODAL -->
+        <div id="zenSummaryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="zenSummaryTitle">
+            <div class="modal-content">
+                <h2 id="zenSummaryTitle">Zen session summary</h2>
+                <p id="zenSummaryScore" class="result-score">Score: 0</p>
+                <p id="zenSummaryMatches">Matches: 0</p>
+                <p id="zenSummaryLongestCombo">Longest combo: 0</p>
+                <div class="modal-actions">
+                    <button id="zenSummaryContinueBtn">Keep playing</button>
+                    <button id="zenSummaryHomeBtn">Home</button>
+                </div>
+            </div>
+        </div>
+
         <!-- HOW TO PLAY MODAL -->
         <div id="howToPlayModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howToPlay">
             <div class="modal-content how-to-play-content">
@@ -231,6 +248,7 @@
                     <li><strong><span aria-hidden="true">📱</span> Tap a tile, then tap an adjacent one</strong> to swap them — or swipe a tile in the direction you want it to move.</li>
                     <li><strong><span aria-hidden="true">🎯</span> Complete the level objectives</strong> shown above the board before you run out of moves or time.</li>
                     <li><strong><span aria-hidden="true">⏱️</span> Need more time?</strong> Use the Level timer setting on the home screen to double the time or turn the timer off. With no timer, a level is only lost by running out of moves, and there is no time bonus.</li>
+                    <li><strong><span aria-hidden="true">🧘</span> Zen mode</strong> has no timer, moves, lives or objectives. Just match at your own pace, then choose End session to see your score, matches and longest combo. Zen mode does not affect your levels, lives or Best Score.</li>
                     <li><strong><span aria-hidden="true">🎼</span> Each level is different</strong> and may ask you to collect specific instruments.</li>
                     <li><strong><span aria-hidden="true">🏆</span> Bigger matches score more</strong>, and combos or chain reactions give bonus points.</li>
                     <li><strong><span aria-hidden="true">⚡</span> Special pieces:</strong> Match 4 in a straight line to create a <strong>line-clear</strong> piece (↔ or ↕) that clears its whole row or column when matched. Match 5 in a straight line to create a <strong>clear-all</strong> piece (★) — swap it with any tile to clear every matching instrument on the board, or swap two special pieces together!</li>
