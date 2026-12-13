@@ -31,6 +31,9 @@ jest.mock('../src/storage.js', () => ({
   saveTimerMode: jest.fn(() => true),
   getLeaderboard: jest.fn(() => []),
   canSave: jest.fn(() => true),
+  hasTutorialCompleted: jest.fn(() => true),
+  markTutorialCompleted: jest.fn(),
+  resetTutorialStatus: jest.fn(),
   // Real validators, so continueGame's handling of bad saves is tested for real.
   isValidSaveExceptBoard: jest.requireActual('../src/storage.js').isValidSaveExceptBoard,
   isValidBoardState: jest.requireActual('../src/storage.js').isValidBoardState,
@@ -122,6 +125,7 @@ import {
   showLeaderboard,
   hideLeaderboard,
   setTimerMode,
+  replayTutorial,
 } from '../src/gameController.js';
 
 function validBoard(symbol = SYMBOLS[0]) {
@@ -1478,5 +1482,100 @@ describe('gameController flow', () => {
       expect(dom.leaderboardModal.classList.contains('hidden')).toBe(true);
       expect(document.activeElement).toBe(dom.leaderboardBtn);
     });
+  });
+
+  test('does not consume moves, time, or lives while the tutorial is shown and populates level-1 preview HUD', () => {
+    const uiMock = require('../src/ui.js');
+    uiMock.updateMovesDisplay.mockClear();
+    uiMock.updateObjectiveCounters.mockClear();
+    storageMock.hasTutorialCompleted.mockReturnValueOnce(false);
+
+    startGame();
+
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(gameState.timerActive).toBe(false);
+    expect(gameState.movesLeft).toBe(0);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+    // HUD shows level-1 values while the tutorial is open so steps 2-3 are meaningful.
+    expect(dom.levelDisplay.textContent).toBe('Level 1');
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${mockLevels[0].timer}s`);
+    expect(uiMock.updateMovesDisplay).toHaveBeenCalledWith(dom.movesDisplay, mockLevels[0].moves);
+    expect(uiMock.updateObjectiveCounters).toHaveBeenCalledWith(
+      dom.objectiveCounters,
+      mockLevels[0].objectives,
+      { objectivesLeft: { alpha: 2 } }
+    );
+
+    // Escaping the tutorial starts level 1 with its full resources intact.
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(timerMock.startTimer).toHaveBeenCalledTimes(1);
+    expect(gameState.movesLeft).toBe(mockLevels[0].moves);
+    expect(gameState.timer).toBe(mockLevels[0].timer);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+  });
+
+  test('replayTutorial preserves an existing saved game and returns to the menu on completion', () => {
+    const savedProgress = {
+      level: 2,
+      lives: 4,
+      score: 120,
+      totalScore: 500,
+      movesLeft: 8,
+      timer: 25,
+      timerMode: 'normal',
+      objectivesLeft: { beta: 1 },
+      boardState: validBoard(),
+    };
+    storageMock.loadGameProgress.mockReturnValue(savedProgress);
+    storageMock.clearGameProgress.mockClear();
+    storageMock.hasTutorialCompleted.mockReturnValue(true);
+
+    replayTutorial();
+
+    // Must not wipe saved progress when replaying the tutorial
+    expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${mockLevels[0].timer}s`);
+
+    // Closing the replayed tutorial returns to the home menu with the save intact
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(dom.continueButton.classList.contains('hidden')).toBe(false);
+  });
+});
+
+
+describe('first-play tutorial flow in startGame and finishTutorialAndStart', () => {
+  test('shows tutorial on first play when hasTutorialCompleted returns false and marks completed on finish', () => {
+    const storage = require('../src/storage.js');
+    const { finishTutorialAndStart } = require('../src/gameController.js');
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    storage.markTutorialCompleted.mockClear();
+
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+
+    // Pressing Escape completes and persists tutorial status without throwing
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(1);
+
+    // Direct finishTutorialAndStart hides overlay and marks completed
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    finishTutorialAndStart();
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(2);
   });
 });

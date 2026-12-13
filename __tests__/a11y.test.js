@@ -68,6 +68,13 @@ describe('accessibility checks with axe', () => {
   test('the game screen after pressing Play has no violations', async () => {
     document.getElementById('playBtn').click();
     expect(document.getElementById('game-board-container').classList.contains('hidden')).toBe(false);
+    // Check accessibility while the first-play tutorial dialog is open
+    const tutorialOverlay = document.querySelector('.tutorial-overlay');
+    expect(tutorialOverlay).not.toBeNull();
+    expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
+    // Dismiss the tutorial and check accessibility of the live game screen
+    tutorialOverlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
     expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
   });
 

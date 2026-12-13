@@ -11,6 +11,7 @@ import {
   showMenu,
   hideGameOver,
   startGame,
+  replayTutorial,
   startZenMode,
   endZenSession,
   hideZenSummary,
@@ -186,6 +187,16 @@ function bindEvents() {
     dom.closeHowToPlay.addEventListener('click', () => {
       hideElement(dom.howToPlayModal);
     });
+  }
+  if (dom.howToPlayModal) {
+    const tutorialLink = dom.howToPlayModal.querySelector('#playTutorialLink');
+    if (tutorialLink) {
+      tutorialLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        hideElement(dom.howToPlayModal);
+        replayTutorial();
+      });
+    }
   }
 
   // Achievements screen events
