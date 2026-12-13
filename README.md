@@ -178,7 +178,7 @@ Musical-Match-Saga/
 ├── .github/workflows/
 │   ├── test.yml                  # runs the Jest tests on pushes to main and on pull requests
 │   ├── links.yml                 # checks the links in the README and pages
-│   └── deploy-pages.yml          # runs the tests, then publishes the game to GitHub Pages
+│   └── deploy-pages.yml          # publishes the game to GitHub Pages after the tests pass on main
 │
 ├── index.html                    # the game page
 ├── privacy.html                  # privacy policy (no data collected; progress stays in your browser)
