@@ -178,6 +178,11 @@ describe('showScorePopup', () => {
         const popup = gameBoard.querySelector('.combo-popup');
         expect(popup).not.toBeNull();
         expect(popup.textContent).toBe('Combo x3 +40');
+        });
+    test('hides score popups from assistive technology', () => {
+        const cell = document.createElement('div');
+        showScorePopup(10, [cell]);
+        expect(gameBoard.querySelector('.score-popup').getAttribute('aria-hidden')).toBe('true');
     });
 });
 
