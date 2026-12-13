@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { showTutorial, hideTutorialOverlay, setupTutorialBoard } from '../src/tutorial.js';
+import { showTutorial, hideTutorialOverlay } from '../src/tutorial.js';
 import { hasTutorialCompleted, markTutorialCompleted, resetTutorialStatus, TUTORIAL_COMPLETED_KEY } from '../src/storage.js';
 import * as utils from '../src/utils.js';
 

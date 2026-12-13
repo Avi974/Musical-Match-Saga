@@ -8,9 +8,10 @@ import {
   updateScoreDisplay,
   updateLivesDisplay,
   updateHighScoreDisplay,
-  updateTimerDisplay
+  updateTimerDisplay,
+  updateTotalScoreDisplay
 } from './ui.js';
-import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard, hasTutorialCompleted, markTutorialCompleted, resetTutorialStatus } from './storage.js';
+import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveLevelStart, canSave, saveTimerMode, isValidSaveExceptBoard, isValidBoardState, getLeaderboard, markTutorialCompleted } from './storage.js';
 import {
   getSafeSymbol,
   hasPossibleMoves,
@@ -21,15 +22,12 @@ import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES } from './constants.js'
 import { gameState, setSelectedCell, resetGameState } from './gameState.js';
 import { handleLevelLose, restoreBestScoreAtStart } from './levelOutcomes.js';
 import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
-import { startTimer, stopTimer, pauseTimerForModal, pauseTimer, resumeTimer } from './timer.js';
+import { startTimer, stopTimer, pauseTimerForModal } from './timer.js';
 import { showKeepGoingModal } from './boardController.js';
 import { wireUpCellEvents } from './events.js';
 import { showElement, hideElement, announce, formatScore } from './utils.js';
 import { reportSaveFailureOnce, showNotice, clearProgressOrReport } from './saveFailureNotice.js';
 import { showTutorial, hideTutorialOverlay } from './tutorial.js';
-import {
-  updateTotalScoreDisplay
-} from './ui.js';
 import * as dom from './domElements.js';
 
 /* -----------------------------------

@@ -1,9 +1,6 @@
 // tutorial.js - Guided tutorial for first-time players
 
-import { pauseTimer, resumeTimer } from './timer.js';
 import { announce } from './utils.js';
-import { showElement, hideElement } from './utils.js';
-import { getLevelConfig } from './levels.js';
 import * as dom from './domElements.js';
 import { hasTutorialCompleted, markTutorialCompleted, resetTutorialStatus } from './storage.js';
 
@@ -224,7 +221,7 @@ function showTutorialStep(stepIndex, onComplete) {
   closeBtn.className = 'tutorial-close';
   closeBtn.setAttribute('aria-label', 'Close tutorial');
   closeBtn.innerHTML = '×';
-  closeBtn.addEventListener('click', () => { hideTutorial(); if (onComplete) onComplete(); });
+  closeBtn.addEventListener('click', () => { hideTutorial(); if (onComplete) { onComplete(); } });
 
   // Step content
   const stepContent = document.createElement('div');
@@ -326,11 +323,6 @@ function setupKeyboardNavigation(overlay, skipBtn, onComplete) {
 
   let tabIndex = 0;
 
-  function focusNext() {
-    tabIndex = (tabIndex + 1) % focusableElements.length;
-    focusableElements[tabIndex].focus();
-  }
-
   function focusPrevious() {
     tabIndex =
       (tabIndex - 1 + focusableElements.length) % focusableElements.length;
@@ -350,7 +342,7 @@ function setupKeyboardNavigation(overlay, skipBtn, onComplete) {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       hideTutorial();
-      if (onComplete) onComplete();
+      if (onComplete) { onComplete(); }
     }
   });
 
@@ -379,7 +371,7 @@ function hideTutorial() {
 export function showTutorial(onComplete) {
   // If already completed, skip straight to game
   if (hasCompletedTutorial()) {
-    if (onComplete) onComplete();
+    if (onComplete) { onComplete(); }
     return;
   }
 
