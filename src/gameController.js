@@ -473,6 +473,10 @@ export function leaveForOtherTab() {
   timerWasActive = false;
   gameState.timerActive = false;
   stopTimer(gameState);
+  // A swap may still be resolving (animation awaits). Invalidate its
+  // session like goHome() does, so its continuation aborts instead of
+  // auto-saving (or resolving a win/lose) over the other tab's save below.
+  invalidateGameSession();
   // Keep the other tab's save: do not auto-save here
   showMenu();
 }

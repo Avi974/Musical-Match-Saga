@@ -933,6 +933,19 @@ describe('gameController flow', () => {
       expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
     });
 
+    test('leaving for the other tab invalidates the session so an in-flight swap cannot auto-save over its save', () => {
+      const sessionId = gameState.sessionId;
+
+      leaveForOtherTab();
+
+      // Same invalidation goHome()/endZenSession() do: a trySwap still
+      // awaiting animation captured the old id and must abort when it
+      // resumes, rather than auto-saving this tab's game over the other
+      // tab's save that leaveForOtherTab exists to keep.
+      expect(gameState.sessionId).toBe(sessionId + 1);
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
     test('with a save in another tab it offers to keep either game', () => {
       dom.gameBoardContainer.classList.remove('hidden');
       storageMock.loadGameProgress.mockReturnValue({ level: 1 });
