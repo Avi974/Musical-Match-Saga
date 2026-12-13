@@ -26,7 +26,7 @@ import { showKeepGoingModal } from './boardController.js';
 import { wireUpCellEvents } from './events.js';
 import { showElement, hideElement, announce, formatScore } from './utils.js';
 import { reportSaveFailureOnce, showNotice, clearProgressOrReport } from './saveFailureNotice.js';
-import { showTutorial } from './tutorial.js';
+import { showTutorial, hideTutorialOverlay } from './tutorial.js';
 import {
   updateTotalScoreDisplay
 } from './ui.js';
