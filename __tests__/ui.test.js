@@ -14,7 +14,7 @@ describe('UI functions', () => {
   });
 
   test('updateObjectiveCounters handles null container gracefully', () => {
-    expect(() => updateObjectiveCounters(null, [{ label: 'a', symbol: 'A', count: 1 }], { aLeft: 1 })).not.toThrow();
+    expect(() => updateObjectiveCounters(null, [{ label: 'a', symbol: 'A', count: 1 }], { objectivesLeft: { a: 1 } })).not.toThrow();
   });
 
   test('updateObjectiveCounters renders correct spans and values', () => {
@@ -23,7 +23,7 @@ describe('UI functions', () => {
       { label: 'red', symbol: '🔴', count: 5 },
       { label: 'blue', symbol: '🔵', count: 3 }
     ];
-    const state = { redLeft: 2, blueLeft: 1 };
+    const state = { objectivesLeft: { red: 2, blue: 1 } };
     updateObjectiveCounters(container, objectives, state);
     expect(container.children.length).toBe(2);
     expect(container.children[0].textContent).toBe('🔴: 2');
@@ -37,7 +37,7 @@ describe('UI functions', () => {
     container.innerHTML = '<span data-value="5">🎻: 5</span>';
     const objectives = [{ label: 'violin', symbol: '🎻', count: 5 }];
 
-    updateObjectiveCounters(container, objectives, { violinLeft: 2 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 2 } });
 
     expect(container.children[0].textContent).toBe('🎻: 2');
     expect(container.children[0].classList.contains('objective-counter-pulse')).toBe(false);
@@ -47,9 +47,9 @@ describe('UI functions', () => {
   test('updateObjectiveCounters does not animate unchanged values', () => {
     const container = document.createElement('div');
     const objectives = [{ label: 'violin', symbol: '🎻', count: 5 }];
-    updateObjectiveCounters(container, objectives, { violinLeft: 3 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 3 } });
 
-    updateObjectiveCounters(container, objectives, { violinLeft: 3 }, true);
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 3 } }, true);
 
     expect(container.children[0].dataset.value).toBe('3');
     expect(container.children[0].classList.contains('objective-counter-pulse')).toBe(false);
@@ -62,9 +62,9 @@ describe('UI functions', () => {
       { label: 'violin', symbol: '🎻', count: 5 },
       { label: 'piano', symbol: '🎹', count: 3 }
     ];
-    updateObjectiveCounters(container, objectives, { violinLeft: 5, pianoLeft: 2 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 5, piano: 2 } });
 
-    updateObjectiveCounters(container, objectives, { violinLeft: 3, pianoLeft: 2 }, true);
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 3, piano: 2 } }, true);
 
     expect(container.children[0].classList.contains('objective-counter-pulse')).toBe(true);
     expect(container.children[0].dataset.value).toBe('3');
@@ -78,7 +78,7 @@ describe('UI functions', () => {
       { label: 'violin', symbol: '🎻', count: 5 },
       { label: 'piano', symbol: '🎹', count: 3 }
     ];
-    updateObjectiveCounters(container, objectives, { violinLeft: 0, pianoLeft: 2 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 0, piano: 2 } });
     const [violin, piano] = container.children;
     expect(violin.classList.contains('done')).toBe(true);
     expect(violin.textContent).toBe('🎻: ✓');
@@ -91,9 +91,9 @@ describe('UI functions', () => {
   test('updateObjectiveCounters pops when an objective decreases to zero and preserves done markup', () => {
     const container = document.createElement('div');
     const objectives = [{ label: 'violin', symbol: '🎻', count: 5 }];
-    updateObjectiveCounters(container, objectives, { violinLeft: 1 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 1 } });
 
-    updateObjectiveCounters(container, objectives, { violinLeft: 0 }, true);
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 0 } }, true);
 
     const [violin] = container.children;
     expect(violin.dataset.value).toBe('0');
@@ -107,10 +107,10 @@ describe('UI functions', () => {
   test('updateObjectiveCounters does not replay the completion pop for an unchanged zero', () => {
     const container = document.createElement('div');
     const objectives = [{ label: 'violin', symbol: '🎻', count: 5 }];
-    updateObjectiveCounters(container, objectives, { violinLeft: 1 });
-    updateObjectiveCounters(container, objectives, { violinLeft: 0 }, true);
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 1 } });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 0 } }, true);
 
-    updateObjectiveCounters(container, objectives, { violinLeft: 0 }, true);
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 0 } }, true);
 
     expect(container.children[0].dataset.value).toBe('0');
     expect(container.children[0].classList.contains('done')).toBe(true);
@@ -120,10 +120,10 @@ describe('UI functions', () => {
   test('updateObjectiveCounters removes the done state when an objective is not finished', () => {
     const container = document.createElement('div');
     const objectives = [{ label: 'violin', symbol: '🎻', count: 5 }];
-    updateObjectiveCounters(container, objectives, { violinLeft: 0 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 0 } });
     expect(container.querySelector('.done')).not.toBeNull();
     // A new level (or a restart) renders the counters again with a full count
-    updateObjectiveCounters(container, objectives, { violinLeft: 5 });
+    updateObjectiveCounters(container, objectives, { objectivesLeft: { violin: 5 } });
     expect(container.querySelector('.done')).toBeNull();
     expect(container.children[0].textContent).toBe('🎻: 5');
   });
@@ -134,7 +134,7 @@ describe('UI functions', () => {
       { label: 'red', symbol: '🔴', count: 5 },
       { label: 'blue', symbol: '🔵', count: 3 }
     ];
-    const state = { redLeft: undefined };
+    const state = { objectivesLeft: {} };
     updateObjectiveCounters(container, objectives, state);
     expect(container.children[0].textContent).toBe('🔴: 5'); // fallback to count
     expect(container.children[1].textContent).toBe('🔵: 3'); // fallback to count

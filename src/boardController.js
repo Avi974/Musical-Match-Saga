@@ -506,11 +506,12 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
   gameState.totalScore += scoreGained;
   updateScoreDisplay(scoreDisplay, gameState.score);
   updateTotalScoreDisplay(totalScoreDisplay, gameState.totalScore);
+  gameState.objectivesLeft = gameState.objectivesLeft || {};
   config.objectives.forEach(obj => {
-    const key = obj.label + 'Left';
-    if (typeof gameState[key] !== 'number') {gameState[key] = obj.count;}
+    const left = gameState.objectivesLeft[obj.label];
+    if (typeof left !== 'number') {gameState.objectivesLeft[obj.label] = obj.count;}
     if (matchedCounts[obj.label] > 0) {
-      gameState[key] = Math.max(0, gameState[key] - matchedCounts[obj.label]);
+      gameState.objectivesLeft[obj.label] = Math.max(0, gameState.objectivesLeft[obj.label] - matchedCounts[obj.label]);
     }
   });
   updateObjectiveCounters(document.getElementById('objective-counters'), config.objectives, gameState, true);
@@ -523,10 +524,7 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
  * @returns {boolean}
  */
 function checkWinCondition(config) {
-  return config.objectives.every(obj => {
-    const key = obj.label + 'Left';
-    return gameState[key] === 0;
-  });
+  return config.objectives.every(obj => gameState.objectivesLeft?.[obj.label] === 0);
 }
 
 
