@@ -20,6 +20,9 @@ jest.mock('../src/gameController.js', () => ({
   showMenu: jest.fn(),
   hideGameOver: jest.fn(),
   startGame: jest.fn(),
+  startZenMode: jest.fn(),
+  endZenSession: jest.fn(),
+  hideZenSummary: jest.fn(),
   continueGame: jest.fn(),
   restartLevel: jest.fn(),
   nextLevel: jest.fn(),
@@ -131,6 +134,20 @@ describe('script.js entry point', () => {
     expect(gc.startGame).toHaveBeenCalledTimes(1);
     byId('continueBtn').click();
     expect(gc.continueGame).toHaveBeenCalledTimes(1);
+  });
+
+  test('Zen mode starts a session, End session shows the summary, and its buttons work', () => {
+    byId('zenBtn').click();
+    expect(gc.startZenMode).toHaveBeenCalledTimes(1);
+
+    byId('endZenSessionBtn').click();
+    expect(gc.endZenSession).toHaveBeenCalledTimes(1);
+
+    byId('zenSummaryContinueBtn').click();
+    expect(gc.hideZenSummary).toHaveBeenCalledTimes(1);
+
+    byId('zenSummaryHomeBtn').click();
+    expect(gc.goHome).toHaveBeenCalledTimes(1);
   });
 
   test('Restart Game asks first, with a safe default and focus restored on cancel', () => {

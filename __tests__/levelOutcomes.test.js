@@ -10,6 +10,7 @@ import { resetSaveFailureNotice } from '../src/saveFailureNotice.js';
 describe('levelOutcomes', () => {
   beforeEach(() => {
     // Reset gameState before each test
+    gameState.mode = 'levels';
     gameState.levelComplete = false;
     gameState.levelEndSave = null;
     gameState.timerActive = false;
@@ -25,6 +26,26 @@ describe('levelOutcomes', () => {
     resetFinishedGameRecorded();
     document.body.innerHTML = '';
     localStorage.clear();
+  });
+
+  test('zen mode never wins or loses a level, costs a life, or touches Best Score', () => {
+    gameState.mode = 'zen';
+    gameState.lives = 3;
+    gameState.score = 999;
+    gameState.totalScore = 999;
+    saveHighScore(500);
+    saveGameProgress({ ...gameState, mode: 'levels', score: 40, movesLeft: 4, timer: 10 }, []);
+    const savedBefore = localStorage.getItem('musicalMatchSaga');
+
+    handleLevelWin();
+    handleLevelLose(null, null, null);
+
+    expect(gameState.levelComplete).toBe(false);
+    expect(gameState.lives).toBe(3);
+    expect(gameState.score).toBe(999);
+    expect(getHighScore()).toBe(500);
+    expect(localStorage.getItem('musicalMatchSaga')).toBe(savedBefore);
+    expect(loadGameProgress().score).toBe(40);
   });
 
   test('handleLevelWin updates gameState and shows next level modal', () => {

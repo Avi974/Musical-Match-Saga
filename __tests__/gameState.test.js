@@ -1,11 +1,18 @@
 // gameState.test.js - Unit tests for gameState.js
 // Add your tests here
-import { gameState, resetGameState, setDraggedCell, setTouchStartCell, setTouchStartX, setTouchStartY, setSelectedCell, isObjectiveKey } from '../src/gameState.js';
+import { gameState, resetGameState, resetZenState, isZenMode, setDraggedCell, setTouchStartCell, setTouchStartX, setTouchStartY, setSelectedCell, isObjectiveKey } from '../src/gameState.js';
 
 
 describe('gameState', () => {
   beforeEach(() => {
     // Reset gameState before each test
+    gameState.mode = 'levels';
+    gameState.matchCount = 0;
+    gameState.longestCombo = 0;
+    gameState.timerMode = 'normal';
+    delete gameState.redLeft;
+    delete gameState.blueLeft;
+    delete gameState.greenLeft;
     gameState.movesLeft = 0;
     gameState.score = 0;
     gameState.isResolving = false;
@@ -154,6 +161,64 @@ describe('gameState', () => {
     expect(gameState.selectedCell).toBe(cell);
     setSelectedCell(null);
     expect(gameState.selectedCell).toBeNull();
+  });
+});
+
+describe('zen mode state', () => {
+  beforeEach(() => {
+    gameState.mode = 'levels';
+    gameState.matchCount = 0;
+    gameState.longestCombo = 0;
+    gameState.timerMode = 'normal';
+    gameState.level = 4;
+    gameState.lives = 3;
+  });
+
+  test('resetZenState sets zen mode with no timer, moves or objectives but leaves level and lives alone', () => {
+    gameState.score = 500;
+    gameState.totalScore = 900;
+    gameState.violinLeft = 7;
+    resetZenState();
+    expect(gameState.mode).toBe('zen');
+    expect(isZenMode()).toBe(true);
+    expect(gameState.movesLeft).toBe(Infinity);
+    expect(gameState.timer).toBe(0);
+    // Playable, like No timer levels.
+    expect(gameState.timerActive).toBe(true);
+    expect(gameState.score).toBe(0);
+    expect(gameState.totalScore).toBe(0);
+    expect(gameState.matchCount).toBe(0);
+    expect(gameState.longestCombo).toBe(0);
+    expect(gameState.violinLeft).toBeUndefined();
+    expect(gameState.level).toBe(4);
+    expect(gameState.lives).toBe(3);
+    expect(gameState.levelComplete).toBe(false);
+  });
+
+  test('resetGameState in zen mode ignores a level config and the Level timer setting', () => {
+    gameState.mode = 'zen';
+    gameState.timerMode = 'normal';
+    resetGameState({
+      moves: 15,
+      objectives: [{ label: 'violin', count: 5 }],
+      timer: 75,
+    });
+    expect(gameState.mode).toBe('zen');
+    expect(gameState.movesLeft).toBe(Infinity);
+    expect(gameState.timer).toBe(0);
+    expect(gameState.violinLeft).toBeUndefined();
+  });
+
+  test('resetGameState in levels mode keeps the level limits', () => {
+    resetGameState({
+      moves: 15,
+      objectives: [{ label: 'violin', count: 5 }],
+      timer: 75,
+    });
+    expect(gameState.mode).toBe('levels');
+    expect(gameState.movesLeft).toBe(15);
+    expect(gameState.timer).toBe(75);
+    expect(gameState.violinLeft).toBe(5);
   });
 });
 

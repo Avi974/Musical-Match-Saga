@@ -2,6 +2,7 @@
 
 // Menu elements
 export const playButton = document.getElementById('playBtn');
+export const zenButton = document.getElementById('zenBtn');
 export const continueButton = document.getElementById('continueBtn');
 export const continueDetail = document.getElementById('continueDetail');
 export const restartGameBtn = document.getElementById('restartGameBtn');
@@ -26,6 +27,9 @@ export const levelDisplay = document.getElementById('levelDisplay');
 export const totalScoreDisplay = document.getElementById('totalScoreDisplay');
 export const highScoreDisplay = document.getElementById('highScoreDisplay');
 export const highestLevelDisplay = document.getElementById('highestLevelDisplay');
+
+export const matchesDisplay = document.getElementById('matchesDisplay');
+export const endZenSessionBtn = document.getElementById('endZenSessionBtn');
 
 export const scoreMovesWrapper = document.getElementById('score-moves-wrapper');
 export const objectiveCounters = document.getElementById('objective-counters');
@@ -73,6 +77,14 @@ export const congratsHomeBtn = document.getElementById('congratsHomeBtn');
 export const keepGoingModal = document.getElementById('keepGoingModal');
 export const keepGoingKeepBtn = document.getElementById('keepGoingKeepBtn');
 export const keepGoingEndBtn = document.getElementById('keepGoingEndBtn');
+
+// Zen session summary modal
+export const zenSummaryModal = document.getElementById('zenSummaryModal');
+export const zenSummaryScore = document.getElementById('zenSummaryScore');
+export const zenSummaryMatches = document.getElementById('zenSummaryMatches');
+export const zenSummaryLongestCombo = document.getElementById('zenSummaryLongestCombo');
+export const zenSummaryContinueBtn = document.getElementById('zenSummaryContinueBtn');
+export const zenSummaryHomeBtn = document.getElementById('zenSummaryHomeBtn');
 
 // Confirm home modal
 export const confirmHomeModal = document.getElementById('confirmHomeModal');

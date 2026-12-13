@@ -28,6 +28,7 @@ const MODAL_IDS = [
   'leaderboardModal',
   'confirmHomeModal',
   'otherTabModal',
+  'zenSummaryModal',
 ];
 
 function loadRealPage() {

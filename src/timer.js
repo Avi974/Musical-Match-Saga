@@ -9,6 +9,8 @@ function hasOpenModal() {
 }
 
 export function startTimer(gameState, timerDisplay, handleLevelLose) {
+  // Zen mode never has a timer, whatever the Level timer setting says.
+  if (gameState.mode === 'zen') {return;}
   clearInterval(gameState.timerInterval);
   // A new countdown never starts paused
   gameState.timerPaused = false;
@@ -71,7 +73,7 @@ export function resumeTimerAfterModal(gameState, wasRunning, restart) {
     gameState.timerActive = true;
     // If the interval was cleared while the modal was open (an other-tab
     // change stops it), start it again instead of leaving a frozen timer.
-    if (gameState.timerInterval === null && gameState.timerMode !== 'off' && typeof restart === 'function') {
+    if (gameState.timerInterval === null && gameState.mode !== 'zen' && gameState.timerMode !== 'off' && typeof restart === 'function') {
       restart();
     }
   }
