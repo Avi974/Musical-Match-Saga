@@ -3,6 +3,7 @@ import { INITIAL_LIVES, TIMER_MODES } from './constants.js';
 
 export const gameState = {
   mode: 'levels',
+  sessionId: 0,
   matchCount: 0,
   longestCombo: 0,
   movesLeft: 0,
@@ -19,6 +20,7 @@ export const gameState = {
   modalTimerPaused: false,
   timerMode: 'normal',
   lives: INITIAL_LIVES,
+  objectivesLeft: {},
   draggedCell: null,
   touchStartCell: null,
   touchStartX: null,
@@ -26,33 +28,30 @@ export const gameState = {
   selectedCell: null,
 };
 
-/**
- * True for dynamic objective-progress keys (e.g. "violinLeft"), which are
- * distinguished from the fixed "movesLeft" field by the same "Left" suffix.
- * @param {string} key
- * @returns {boolean}
- */
-export function isObjectiveKey(key) {
-  return key.endsWith('Left') && key !== 'movesLeft';
-}
-
 export function isZenMode() {
   return gameState.mode === 'zen';
+}
+
+// Bumping the session id invalidates any async swap/match resolution that
+// started in the previous session, so its continuation can recognise that
+// its game is gone and skip all post-await bookkeeping (score, objectives,
+// auto-save, win/lose) instead of applying it to the new session.
+export function invalidateGameSession() {
+  gameState.sessionId = (gameState.sessionId || 0) + 1;
 }
 
 // Zen has no move limit, timer, lives or objectives. Its score starts at
 // zero, and only the session's match count and longest combo are tracked
 // alongside it. Level and lives are left untouched: Zen is not a level.
 export function resetZenState() {
+  invalidateGameSession();
   gameState.mode = 'zen';
   gameState.movesLeft = Infinity;
   gameState.score = 0;
   gameState.totalScore = 0;
   gameState.matchCount = 0;
   gameState.longestCombo = 0;
-  Object.keys(gameState).forEach(key => {
-    if (isObjectiveKey(key)) {delete gameState[key];}
-  });
+  gameState.objectivesLeft = {};
   gameState.levelComplete = false;
   gameState.timer = 0;
   // Like No timer, timerActive stays true because it also lets the player move.
@@ -60,19 +59,19 @@ export function resetZenState() {
   gameState.keepGoingUsed = false;
 }
 
+
 export function resetGameState(config) {
   if (isZenMode()) {
     resetZenState();
     return;
   }
+  invalidateGameSession();
   gameState.movesLeft = config.moves;
   gameState.score = 0;
-  Object.keys(gameState).forEach(key => {
-    if (isObjectiveKey(key)) {delete gameState[key];}
-  });
+  gameState.objectivesLeft = {};
   if (config.objectives && Array.isArray(config.objectives)) {
     config.objectives.forEach(obj => {
-      gameState[obj.label + 'Left'] = obj.count;
+      gameState.objectivesLeft[obj.label] = obj.count;
     });
   }
   gameState.levelComplete = false;

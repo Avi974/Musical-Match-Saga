@@ -216,11 +216,8 @@ describe('gameController flow', () => {
       touchStartX: null,
       touchStartY: null,
       selectedCell: null,
-      alphaLeft: undefined,
-      betaLeft: undefined,
+      objectivesLeft: {},
     });
-    delete gameState.alphaLeft;
-    delete gameState.betaLeft;
 
     jest.clearAllMocks();
     resetSaveFailureNotice();
@@ -252,7 +249,7 @@ describe('gameController flow', () => {
     expect(gameState.timer).toBe(mockLevels[0].timer);
     expect(gameState.timerActive).toBe(true);
     expect(gameState.score).toBe(0);
-    expect(gameState.alphaLeft).toBe(2);
+    expect(gameState.objectivesLeft.alpha).toBe(2);
     expect(dom.levelDisplay.textContent).toBe('Level 1');
     expect(boardMock.generateGameBoard).toHaveBeenCalled();
     expect(timerMock.startTimer).toHaveBeenCalled();
@@ -431,7 +428,7 @@ describe('gameController flow', () => {
     expect(gameState.lives).toBe(2);
     expect(gameState.totalScore).toBe(100);
     // Config default (3) is overwritten by the saved progress value (1).
-    expect(gameState.betaLeft).toBe(1);
+    expect(gameState.objectivesLeft.beta).toBe(1);
     expect(boardMock.generateGameBoard).toHaveBeenCalled();
     expect(timerMock.startTimer).toHaveBeenCalled();
   });
@@ -483,8 +480,8 @@ describe('gameController flow', () => {
     } else {
       expect(gameState.timer).toBe(20);
     }
-    // loadObjectives sets betaLeft from config, then saved objectives overwrite it to 1
-    expect(gameState.betaLeft).toBe(1);
+    // loadObjectives sets the config count, then saved objectives overwrite it to 1
+    expect(gameState.objectivesLeft.beta).toBe(1);
     // Board is restored from saved state; generateGameBoard is not called
     expect(boardMock.generateGameBoard).not.toHaveBeenCalled();
     expect(dom.gameBoard.children.length).toBeGreaterThan(0);
@@ -1282,6 +1279,22 @@ describe('gameController flow', () => {
       gameState.mode = 'levels';
       endZenSession();
       expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(true);
+    });
+
+    test('ending the zen session and going home invalidate the session so an in-flight swap aborts', () => {
+      startZenMode();
+      const zenSessionId = gameState.sessionId;
+
+      endZenSession();
+
+      // An async swap captured the pre-end session id; bumping it makes
+      // its continuation ignore the stale Zen result.
+      expect(gameState.sessionId).toBe(zenSessionId + 1);
+
+      goHome();
+
+      expect(gameState.sessionId).toBe(zenSessionId + 2);
+      expect(gameState.mode).toBe('levels');
     });
 
     test('going home from zen saves nothing and returns to levels mode at the menu', () => {

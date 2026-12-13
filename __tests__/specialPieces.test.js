@@ -111,7 +111,7 @@ describe('special pieces integration', () => {
       level: 1,
       score: 0,
       totalScore: 0,
-      violinLeft: 20,
+      objectivesLeft: { violin: 20 },
     });
   });
 
@@ -140,7 +140,7 @@ describe('special pieces integration', () => {
     expect(landed.getAttribute('aria-label')).toBe('Game tile: Violin, row line clear, row 4, column 3');
     expect(gameState.score).toBe(20);
     // 3 of the 4 violins were cleared while 1 remained as the special piece
-    expect(gameState.violinLeft).toBe(17);
+    expect(gameState.objectivesLeft.violin).toBe(17);
     expect(announce).toHaveBeenCalledWith(expect.stringContaining('Special piece created: Violin row line clear'));
   });
 
@@ -217,7 +217,7 @@ describe('special pieces integration', () => {
     await trySwap(cellAt(gameBoard, 4, 2), cellAt(gameBoard, 5, 2));
 
     // 3 matched violins + 2 extra violins in the row = 5 violins cleared
-    expect(gameState.violinLeft).toBe(15);
+    expect(gameState.objectivesLeft.violin).toBe(15);
     // 10 (3-match) + 30 (row-clear bonus) + 4 * 10 (4 extra tiles cleared in row 5)
     expect(gameState.score).toBe(10 + SPECIAL_BONUS[SPECIAL_TYPES.ROW_CLEAR] + 4 * SPECIAL_TILE_BONUS);
     expect(announce).toHaveBeenCalledWith(expect.stringContaining('Violin row line clear activated'));
@@ -233,7 +233,7 @@ describe('special pieces integration', () => {
     await trySwap(cellAt(gameBoard, 3, 0), cellAt(gameBoard, 3, 1));
 
     // 3 matched violins + 1 extra violin at (6, 1) = 4 violins cleared
-    expect(gameState.violinLeft).toBe(16);
+    expect(gameState.objectivesLeft.violin).toBe(16);
     expect(gameState.score).toBe(10 + SPECIAL_BONUS[SPECIAL_TYPES.COL_CLEAR] + 4 * SPECIAL_TILE_BONUS);
   });
 
@@ -249,7 +249,7 @@ describe('special pieces integration', () => {
     await trySwap(cellAt(gameBoard, 3, 3), cellAt(gameBoard, 3, 4));
 
     // All 5 violins cleared!
-    expect(gameState.violinLeft).toBe(15);
+    expect(gameState.objectivesLeft.violin).toBe(15);
     expect(gameState.movesLeft).toBe(9);
     // Color bomb + 5 violins = 6 cleared tiles
     expect(gameState.score).toBe(SPECIAL_BONUS[SPECIAL_TYPES.COLOR_BOMB] + 6 * SPECIAL_TILE_BONUS);
@@ -266,7 +266,7 @@ describe('special pieces integration', () => {
     await trySwap(cellAt(gameBoard, 2, 1), cellAt(gameBoard, 2, 2));
 
     // Both violins in (2,5) and (6,5) were cleared by the cross clear + chained col-clear
-    expect(gameState.violinLeft).toBe(18);
+    expect(gameState.objectivesLeft.violin).toBe(18);
     expect(gameState.movesLeft).toBe(9);
     // Bonus includes both swapped line-clears + chained col-clear + extra cleared tiles
     expect(gameState.score).toBeGreaterThanOrEqual(
@@ -284,7 +284,7 @@ describe('special pieces integration', () => {
 
     await trySwap(cellAt(gameBoard, 3, 3), cellAt(gameBoard, 3, 4));
 
-    expect(gameState.violinLeft).toBe(18);
+    expect(gameState.objectivesLeft.violin).toBe(18);
     expect(gameState.score).toBe(
       SPECIAL_BONUS[SPECIAL_TYPES.COLOR_BOMB] * 2 +
       (BOARD_SIZE * BOARD_SIZE) * SPECIAL_TILE_BONUS
@@ -308,7 +308,7 @@ describe('special pieces integration', () => {
     await trySwap(cellAt(gameBoard, 1, 2), cellAt(gameBoard, 1, 3));
 
     // All 3 violins on the board were cleared (1,3 + 0,0 + 6,6)
-    expect(gameState.violinLeft).toBe(17);
+    expect(gameState.objectivesLeft.violin).toBe(17);
     expect(gameState.movesLeft).toBe(9);
     expect(gameState.score).toBeGreaterThanOrEqual(
       SPECIAL_BONUS[SPECIAL_TYPES.COLOR_BOMB] + SPECIAL_BONUS[SPECIAL_TYPES.ROW_CLEAR]
@@ -335,6 +335,6 @@ describe('special pieces integration', () => {
     // Wave 2 (cascade of 🎵 🎵 🎵 in col 4): 10 (3-match) + 40 (chainCount=2 * 20) = 50
     // Total = 130
     expect(gameState.score).toBe(130);
-    expect(gameState.violinLeft).toBe(17);
+    expect(gameState.objectivesLeft.violin).toBe(17);
   });
 });

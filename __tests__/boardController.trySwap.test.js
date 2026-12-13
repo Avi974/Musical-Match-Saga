@@ -49,7 +49,7 @@ import { wireUpCellEvents } from '../src/events.js';
 import * as levelOutcomesMock from '../src/levelOutcomes.js';
 import { autoSaveProgress } from '../src/gameController.js';
 import { trySwap, setBoardControllerDeps } from '../src/boardController.js';
-import { gameState, setSelectedCell } from '../src/gameState.js';
+import { gameState, invalidateGameSession, setSelectedCell } from '../src/gameState.js';
 import { startTimer, stopTimer } from '../src/timer.js';
 import { saveGameProgress, STORAGE_KEY } from '../src/storage.js';
 
@@ -99,7 +99,7 @@ describe('trySwap', () => {
       score: 0,
       totalScore: 0,
     });
-    delete gameState.violinLeft;
+    gameState.objectivesLeft = {};
   });
 
   test.each([0, -1])('does not swap or score when movesLeft is %i', async moves => {
@@ -170,7 +170,7 @@ describe('trySwap', () => {
     expect(gameState.totalScore).toBe(10);
     // Only 2 of the 3 matched cells actually carry the objective's symbol
     // ('🎻'); sourceCell was swapped to '🎻' as part of the match itself.
-    expect(gameState.violinLeft).toBe(3);
+    expect(gameState.objectivesLeft.violin).toBe(3);
     expect(boardMock.dropAndRefill).toHaveBeenCalled();
     expect(boardMock.hasPossibleMoves).toHaveBeenCalled();
     expect(autoSaveProgress).toHaveBeenCalled();
@@ -394,7 +394,7 @@ describe('trySwap', () => {
       expect(gameState.matchCount).toBe(1);
       expect(gameState.longestCombo).toBe(1);
       expect(matchesDisplay.textContent).toBe('Matches: 1');
-      expect(gameState.violinLeft).toBeUndefined();
+      expect(gameState.objectivesLeft).toEqual({});
       expect(gameState.lives).toBe(3);
       expect(gameState.levelComplete).toBe(false);
       expect(autoSaveProgress).not.toHaveBeenCalled();
@@ -402,6 +402,64 @@ describe('trySwap', () => {
       expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
       // The Keep Going offer is a levels-only escape from running out of moves.
       expect(document.getElementById('keepGoingModal')?.classList.contains('hidden') ?? true).toBe(true);
+    });
+
+    test('going home mid-resolution aborts the zen swap: no score, save, or win is applied', async () => {
+      // Level progress that a stale Zen continuation must not overwrite.
+      gameState.objectivesLeft = { violin: 0 };
+      gameState.movesLeft = 5;
+      const group = [sourceCell, targetCell, makeCell('🎻')];
+      let findMatchesCalls = 0;
+      boardMock.findMatches.mockImplementation(() => {
+        findMatchesCalls++;
+        if (findMatchesCalls === 2) {
+          // resolveAllMatchesAndDrop's first read: the player has confirmed
+          // Home (goHome invalidates the session and switches to levels)
+          // while this swap was still resolving.
+          gameState.mode = 'levels';
+          invalidateGameSession();
+          return [group];
+        }
+        return findMatchesCalls === 1 ? [group] : [];
+      });
+
+      await trySwap(sourceCell, targetCell);
+
+      // The empty Zen config must not satisfy the win check, and the Zen
+      // score/Infinity moves must not be auto-saved over level progress.
+      expect(gameState.score).toBe(0);
+      expect(gameState.totalScore).toBe(0);
+      expect(gameState.movesLeft).toBe(5);
+      expect(gameState.objectivesLeft).toEqual({ violin: 0 });
+      expect(gameState.levelComplete).toBe(false);
+      expect(gameState.isResolving).toBe(false);
+      expect(autoSaveProgress).not.toHaveBeenCalled();
+      expect(levelOutcomesMock.handleLevelWin).not.toHaveBeenCalled();
+      expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
+    });
+
+    test('ending the zen session mid-resolution aborts the swap bookkeeping', async () => {
+      const group = [sourceCell, targetCell, makeCell('🎻')];
+      let findMatchesCalls = 0;
+      boardMock.findMatches.mockImplementation(() => {
+        findMatchesCalls++;
+        if (findMatchesCalls === 2) {
+          // endZenSession() invalidates the session (mode stays 'zen'
+          // until the player chooses Home from the summary).
+          invalidateGameSession();
+          return [group];
+        }
+        return findMatchesCalls === 1 ? [group] : [];
+      });
+
+      await trySwap(sourceCell, targetCell);
+
+      expect(gameState.score).toBe(0);
+      expect(gameState.totalScore).toBe(0);
+      expect(gameState.isResolving).toBe(false);
+      expect(autoSaveProgress).not.toHaveBeenCalled();
+      expect(levelOutcomesMock.handleLevelWin).not.toHaveBeenCalled();
+      expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
     });
 
     test('a dead board still reshuffles in zen mode and never loses a life', async () => {

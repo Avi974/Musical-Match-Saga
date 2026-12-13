@@ -91,9 +91,9 @@ describe('levelOutcomes', () => {
     Object.assign(gameState, {
       level, lives: 2, score: 100, totalScore: 300, movesLeft: 4, timer: 23
     });
-    LEVELS[level - 1].objectives.forEach(({ label }) => {
-      gameState[label + 'Left'] = 0;
-    });
+    gameState.objectivesLeft = Object.fromEntries(
+      LEVELS[level - 1].objectives.map(({ label }) => [label, 0])
+    );
     const oldBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(SYMBOLS[0]));
     saveHighScore(600);
     saveGameProgress(gameState, oldBoard);
@@ -104,6 +104,7 @@ describe('levelOutcomes', () => {
     const nextConfig = LEVELS[level];
     const progress = loadGameProgress();
     expect(progress).toEqual({
+      version: 2,
       level: level + 1,
       lives: 2,
       score: 0,
@@ -111,7 +112,7 @@ describe('levelOutcomes', () => {
       movesLeft: nextConfig.moves,
       timer: nextConfig.timer * TIMER_MODES[timerMode].factor,
       boardState: [],
-      objectives: Object.fromEntries(nextConfig.objectives.map(({ label, count }) => [label + 'Left', count])),
+      objectivesLeft: Object.fromEntries(nextConfig.objectives.map(({ label, count }) => [label, count])),
       keepGoingUsed: false,
       bestScoreAtStart: 600,
       timestamp: expect.any(Number)
@@ -142,11 +143,12 @@ describe('levelOutcomes', () => {
 
     const config = LEVELS[level - 1];
     expect(loadGameProgress()).toEqual({
+      version: 2,
       level, lives: 2, score: 0, totalScore: 200,
       movesLeft: config.moves,
       timer: config.timer * TIMER_MODES[timerMode].factor,
       boardState: [],
-      objectives: Object.fromEntries(config.objectives.map(({ label, count }) => [label + 'Left', count])),
+      objectivesLeft: Object.fromEntries(config.objectives.map(({ label, count }) => [label, count])),
       keepGoingUsed: false,
       bestScoreAtStart: 900,
       timestamp: expect.any(Number)

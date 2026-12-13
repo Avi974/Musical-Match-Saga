@@ -1,6 +1,6 @@
 // gameState.test.js - Unit tests for gameState.js
 // Add your tests here
-import { gameState, resetGameState, resetZenState, isZenMode, setDraggedCell, setTouchStartCell, setTouchStartX, setTouchStartY, setSelectedCell, isObjectiveKey } from '../src/gameState.js';
+import { gameState, resetGameState, resetZenState, isZenMode, setDraggedCell, setTouchStartCell, setTouchStartX, setTouchStartY, setSelectedCell } from '../src/gameState.js';
 
 
 describe('gameState', () => {
@@ -22,6 +22,7 @@ describe('gameState', () => {
     gameState.timerInterval = null;
     gameState.timerActive = false;
     gameState.lives = 3; // Assuming INITIAL_LIVES is 3
+    gameState.objectivesLeft = {};
     setDraggedCell(null);
     setTouchStartCell(null);
     setTouchStartX(null);
@@ -105,8 +106,8 @@ describe('gameState', () => {
     resetGameState(config);
     expect(gameState.movesLeft).toBe(20);
     expect(gameState.score).toBe(0);
-    expect(gameState.redLeft).toBe(10);
-    expect(gameState.blueLeft).toBe(5);
+    expect(gameState.objectivesLeft.red).toBe(10);
+    expect(gameState.objectivesLeft.blue).toBe(5);
     expect(gameState.levelComplete).toBe(false);
     expect(gameState.timer).toBe(60);
     expect(gameState.timerActive).toBe(true);
@@ -129,17 +130,16 @@ describe('gameState', () => {
   });
 
   test ('resetGameState removes old objective counters', () => {
-    gameState.redLeft = 10;
-    gameState.blueLeft = 5;
+    gameState.objectivesLeft = { red: 10, blue: 5 };
     const config = {
       moves: 15,
       objectives: [{ label: 'green', count: 8 }],
       timer: 30,
     };
     resetGameState(config);
-    expect(gameState.redLeft).toBeUndefined();
-    expect(gameState.blueLeft).toBeUndefined();
-    expect(gameState.greenLeft).toBe(8);
+    expect(gameState.objectivesLeft.red).toBeUndefined();
+    expect(gameState.objectivesLeft.blue).toBeUndefined();
+    expect(gameState.objectivesLeft.green).toBe(8);
   });
 
   test ('restetGameState when config.objectives is missing or not an array', () => {
@@ -177,7 +177,7 @@ describe('zen mode state', () => {
   test('resetZenState sets zen mode with no timer, moves or objectives but leaves level and lives alone', () => {
     gameState.score = 500;
     gameState.totalScore = 900;
-    gameState.violinLeft = 7;
+    gameState.objectivesLeft = { violin: 7 };
     resetZenState();
     expect(gameState.mode).toBe('zen');
     expect(isZenMode()).toBe(true);
@@ -189,7 +189,7 @@ describe('zen mode state', () => {
     expect(gameState.totalScore).toBe(0);
     expect(gameState.matchCount).toBe(0);
     expect(gameState.longestCombo).toBe(0);
-    expect(gameState.violinLeft).toBeUndefined();
+    expect(gameState.objectivesLeft).toEqual({});
     expect(gameState.level).toBe(4);
     expect(gameState.lives).toBe(3);
     expect(gameState.levelComplete).toBe(false);
@@ -206,7 +206,7 @@ describe('zen mode state', () => {
     expect(gameState.mode).toBe('zen');
     expect(gameState.movesLeft).toBe(Infinity);
     expect(gameState.timer).toBe(0);
-    expect(gameState.violinLeft).toBeUndefined();
+    expect(gameState.objectivesLeft).toEqual({});
   });
 
   test('resetGameState in levels mode keeps the level limits', () => {
@@ -218,22 +218,6 @@ describe('zen mode state', () => {
     expect(gameState.mode).toBe('levels');
     expect(gameState.movesLeft).toBe(15);
     expect(gameState.timer).toBe(75);
-    expect(gameState.violinLeft).toBe(5);
-  });
-});
-
-describe('isObjectiveKey', () => {
-  test('is true for dynamic objective-progress keys', () => {
-    expect(isObjectiveKey('violinLeft')).toBe(true);
-    expect(isObjectiveKey('pianoLeft')).toBe(true);
-  });
-
-  test('excludes movesLeft, which is not an objective', () => {
-    expect(isObjectiveKey('movesLeft')).toBe(false);
-  });
-
-  test('is false for keys that do not end in Left', () => {
-    expect(isObjectiveKey('score')).toBe(false);
-    expect(isObjectiveKey('level')).toBe(false);
+    expect(gameState.objectivesLeft.violin).toBe(5);
   });
 });
