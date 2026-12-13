@@ -656,7 +656,15 @@ function continueSavedGame() {
   // The tab was closed while the Keep Going dialog was open: reopen it
   // (timer paused) instead of leaving a playable-looking board with 0 moves.
   if (savedProgress.movesLeft === 0 && !savedProgress.keepGoingUsed) {
-    if (gameState.timerMode === 'off') {gameState.timer = 0;}
+    if (gameState.timerMode === 'off') {
+      gameState.timer = 0;
+    } else if (config.timer && gameState.timer <= 0) {
+      // Saved with No timer and continued with the timer on: give the level
+      // its full time now, as below, or Keep Going resumes a countdown at 0s
+      // and the level is lost on the first tick.
+      gameState.timer = config.timer * TIMER_MODES[gameState.timerMode].factor;
+      updateTimerDisplay(dom.timerDisplay, gameState.timer);
+    }
     // The save was taken while this dialog was open, so the level was in play
     // behind it. Restore that state before pausing, otherwise
     // pauseTimerForModal() records nothing as running and
