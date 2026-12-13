@@ -18,7 +18,7 @@ import {
   setTileData
 } from './board.js';
 import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES } from './constants.js';
-import { gameState, isObjectiveKey, setSelectedCell, resetGameState } from './gameState.js';
+import { gameState, setSelectedCell, resetGameState } from './gameState.js';
 import { handleLevelLose, restoreBestScoreAtStart } from './levelOutcomes.js';
 import { setGameBoardRef, boardEventHandlers } from './boardEventHandlers.js';
 import { startTimer, stopTimer, pauseTimerForModal, pauseTimer, resumeTimer } from './timer.js';
@@ -467,14 +467,6 @@ export function resetGame() {
   gameState.totalScore = 0;
 }
 
-function clearObjectives() {
-  Object.keys(gameState).forEach((key) => {
-    if (isObjectiveKey(key)) {
-      delete gameState[key];
-    }
-  });
-}
-
 function getCurrentBoardState() {
   const board = [];
   // Cells aren't tagged with dataset.row/col during normal play (only
@@ -508,12 +500,25 @@ export function autoSaveProgress() {
 }
 
 function loadObjectives(config) {
-  clearObjectives();
+  gameState.objectivesLeft = {};
 
   if (!config.objectives) {return;}
 
   config.objectives.forEach((objective) => {
-    gameState[objective.label + 'Left'] = objective.count;
+    gameState.objectivesLeft[objective.label] = objective.count;
+  });
+}
+
+// Saves made before objectives lived in gameState.objectivesLeft stored them
+// as "violinLeft"-style keys on savedProgress.objectives. Convert them here.
+function restoreSavedObjectives(savedProgress) {
+  if (savedProgress.objectivesLeft) {
+    Object.assign(gameState.objectivesLeft, savedProgress.objectivesLeft);
+    return;
+  }
+  if (!savedProgress.objectives) {return;}
+  Object.entries(savedProgress.objectives).forEach(([key, count]) => {
+    gameState.objectivesLeft[key.replace(/Left$/, '')] = count;
   });
 }
 
@@ -656,11 +661,7 @@ function continueSavedGame() {
   loadObjectives(config);
   
   // Then restore saved objective progress (overwrite with actual progress)
-  if (savedProgress.objectives) {
-    for (const key in savedProgress.objectives) {
-      gameState[key] = savedProgress.objectives[key];
-    }
-  }
+  restoreSavedObjectives(savedProgress);
   
   // Restore board state
   restoreBoardState(boardState);

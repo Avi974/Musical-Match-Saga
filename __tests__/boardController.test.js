@@ -87,8 +87,7 @@ describe('getComboBonus', () => {
 
 describe('checkWinCondition', () => {
     test('is true when every objective is complete', () => {
-        gameState.violinLeft = 0;
-        gameState.pianoLeft = 0;
+        gameState.objectivesLeft = { violin: 0, piano: 0 };
         const config = {
             objectives: [
                 { label: 'violin', count: 5 },
@@ -99,8 +98,7 @@ describe('checkWinCondition', () => {
     });
 
     test('is false when any objective is incomplete', () => {
-        gameState.violinLeft = 2;
-        gameState.pianoLeft = 0;
+        gameState.objectivesLeft = { violin: 2, piano: 0 };
         const config = {
             objectives: [
                 { label: 'violin', count: 5 },
@@ -115,7 +113,7 @@ describe('updateScoreAndObjectives', () => {
     beforeEach(() => {
         gameState.score = 0;
         gameState.totalScore = 0;
-        delete gameState.violinLeft;
+        gameState.objectivesLeft = {};
         setBoardControllerDeps({
             scoreDisplay: document.createElement('div'),
             totalScoreDisplay: document.createElement('div')
@@ -134,14 +132,14 @@ describe('updateScoreAndObjectives', () => {
         objectiveCounters.innerHTML = '<span data-value="5">🎻: 5</span>';
         document.body.appendChild(objectiveCounters);
 
-        gameState.violinLeft = 5;
+        gameState.objectivesLeft = { violin: 5 };
         const config = { objectives: [{ label: 'violin', count: 5 }] };
         updateScoreAndObjectives(0, { violin: 2 }, config);
-        expect(gameState.violinLeft).toBe(3);
+        expect(gameState.objectivesLeft.violin).toBe(3);
         expect(objectiveCounters.children[0].classList.contains('objective-counter-pulse')).toBe(true);
 
         updateScoreAndObjectives(0, { violin: 10 }, config);
-        expect(gameState.violinLeft).toBe(0);
+        expect(gameState.objectivesLeft.violin).toBe(0);
         expect(objectiveCounters.children[0].classList.contains('objective-counter-complete-pop')).toBe(true);
 
         objectiveCounters.remove();
@@ -246,8 +244,7 @@ describe('match clear, drop, and chain animations', () => {
             level: 1,
             score: 0,
             totalScore: 0,
-            violinLeft: 20,
-            pianoLeft: 20
+            objectivesLeft: { violin: 20, piano: 20 }
         });
     });
 

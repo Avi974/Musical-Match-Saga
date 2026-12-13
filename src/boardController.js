@@ -26,7 +26,8 @@ import {
   SPECIAL_BONUS,
   SPECIAL_TILE_BONUS,
   MATCH_CLEAR_DURATION_MS,
-  TILE_DROP_DURATION_MS
+  TILE_DROP_DURATION_MS,
+  KEEP_GOING_MOVES
 } from './constants.js';
 import { wireUpCellEvents } from './events.js';
 import { boardEventHandlers } from './boardEventHandlers.js';
@@ -327,7 +328,6 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
         cellGrid,
         allCells
       );
-      // Clear initialCells exclude matchedCells unless also matched; base bonus covers the swap activation.
     } else {
       for (const group of matches) {
         const cells = getGroupCells(group);
@@ -367,7 +367,6 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
     if (activatedSpecials.length > 0) {
       if (typeof bonusOverride === 'number') {
         specialBonus += bonusOverride;
-        // Include bonuses from any additional chained specials beyond the initial swap pair
         for (let i = 1; i < activatedSpecials.length; i++) {
           const chained = activatedSpecials[i];
           if (chained.special !== 'board-clear' && chained.special !== 'cross-clear') {
@@ -416,7 +415,6 @@ async function resolveAllMatchesAndDrop(swapContext = null) {
       showScorePopup(comboBonus, clearedCellsList.length ? clearedCellsList : Array.from(cellsToClear), 'combo', comboLevel);
     }
 
-    // Build a single combined screen-reader announcement so nothing is overwritten.
     const announcementParts = [];
     if (comboBonus > 0) {
       announcementParts.push(`Combo times ${comboLevel}! Plus ${comboBonus} points.`);
@@ -506,11 +504,12 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
   gameState.totalScore += scoreGained;
   updateScoreDisplay(scoreDisplay, gameState.score);
   updateTotalScoreDisplay(totalScoreDisplay, gameState.totalScore);
+  gameState.objectivesLeft = gameState.objectivesLeft || {};
   config.objectives.forEach(obj => {
-    const key = obj.label + 'Left';
-    if (typeof gameState[key] !== 'number') {gameState[key] = obj.count;}
+    const left = gameState.objectivesLeft[obj.label];
+    if (typeof left !== 'number') {gameState.objectivesLeft[obj.label] = obj.count;}
     if (matchedCounts[obj.label] > 0) {
-      gameState[key] = Math.max(0, gameState[key] - matchedCounts[obj.label]);
+      gameState.objectivesLeft[obj.label] = Math.max(0, gameState.objectivesLeft[obj.label] - matchedCounts[obj.label]);
     }
   });
   updateObjectiveCounters(document.getElementById('objective-counters'), config.objectives, gameState, true);
@@ -523,10 +522,7 @@ function updateScoreAndObjectives(scoreGained, matchedCounts, config) {
  * @returns {boolean}
  */
 function checkWinCondition(config) {
-  return config.objectives.every(obj => {
-    const key = obj.label + 'Left';
-    return gameState[key] === 0;
-  });
+  return config.objectives.every(obj => gameState.objectivesLeft?.[obj.label] === 0);
 }
 
 
@@ -616,7 +612,7 @@ function showKeepGoingModal() {
       keepGoingKeepBtn.focus();
     }
     announce(
-      'You have run out of moves. Choose Keep Going with +5 moves or End the Level.'
+      `You have run out of moves. Choose Keep Going with +${KEEP_GOING_MOVES} moves or End the Level.`
     );
   }
 }

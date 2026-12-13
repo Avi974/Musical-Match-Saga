@@ -95,8 +95,9 @@ describe('checkWinCondition', () => {
 
   test('is true for every level when all its objectives are met', () => {
     LEVELS.forEach(level => {
+      gameState.objectivesLeft = {};
       level.objectives.forEach(obj => {
-        gameState[obj.label + 'Left'] = 0;
+        gameState.objectivesLeft[obj.label] = 0;
       });
       expect(checkWinCondition(level)).toBe(true);
     });
@@ -104,10 +105,11 @@ describe('checkWinCondition', () => {
 
   test('is false for every level when its first objective is unmet', () => {
     LEVELS.forEach(level => {
+      gameState.objectivesLeft = {};
       level.objectives.forEach(obj => {
-        gameState[obj.label + 'Left'] = 0;
+        gameState.objectivesLeft[obj.label] = 0;
       });
-      gameState[level.objectives[0].label + 'Left'] = 1;
+      gameState.objectivesLeft[level.objectives[0].label] = 1;
       expect(checkWinCondition(level)).toBe(false);
     });
   });
