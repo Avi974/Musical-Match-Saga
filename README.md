@@ -1,6 +1,5 @@
 # Musical Match Saga
 
-[![Tests](https://github.com/hannahro15/Musical-Match-Saga/actions/workflows/test.yml/badge.svg)](https://github.com/hannahro15/Musical-Match-Saga/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Play now](https://img.shields.io/badge/play-live%20on%20GitHub%20Pages-6c5ce7.svg)][live]
 
@@ -133,7 +132,7 @@ Opening `index.html` straight from your file system won't work, because browsers
 - HTML, CSS and JavaScript (ES modules, no framework or build step)
 - [Jest](https://jestjs.io/) with jsdom for testing
 - [ESLint](https://eslint.org/) for linting
-- GitHub Actions and GitHub Pages for testing and deploying
+- GitHub Actions and GitHub Pages for deploying
 - [GitHub Copilot](https://github.com/features/copilot) for AI-assisted development
 
 ---
@@ -176,9 +175,7 @@ Musical-Match-Saga/
 │
 ├── images/                       # screenshots and app icons
 ├── .github/workflows/
-│   ├── test.yml                  # runs the Jest tests on pushes to main and on pull requests
-│   ├── links.yml                 # checks the links in the README and pages
-│   └── deploy-pages.yml          # publishes the game to GitHub Pages after the tests pass on main
+│   └── deploy-pages.yml          # publishes the game to GitHub Pages on every push to main
 │
 ├── index.html                    # the game page
 ├── privacy.html                  # privacy policy (no data collected; progress stays in your browser)

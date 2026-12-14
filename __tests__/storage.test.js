@@ -211,6 +211,36 @@ describe('storage.js', () => {
     expect(loaded.objectivesLeft).toEqual({ violin: 2, piano: 0 });
   });
 
+  test('saveGameProgress never saves a zen session, so level progress is untouched', () => {
+    const levelState = {
+      mode: 'levels',
+      level: 3,
+      lives: 2,
+      score: 120,
+      totalScore: 640,
+      movesLeft: 8,
+      timer: 20,
+      violinLeft: 2,
+    };
+    expect(saveGameProgress(levelState, [])).toBe(true);
+    const before = localStorage.getItem('musicalMatchSaga');
+
+    const zenState = {
+      mode: 'zen',
+      level: 3,
+      lives: 2,
+      score: 9999,
+      totalScore: 9999,
+      movesLeft: Infinity,
+      timer: 0,
+    };
+    expect(saveGameProgress(zenState, [['🎻']])).toBe(true);
+
+    expect(localStorage.getItem('musicalMatchSaga')).toBe(before);
+    expect(loadGameProgress().score).toBe(120);
+    expect(loadGameProgress().totalScore).toBe(640);
+  });
+
   test('saveLevelStart writes the best-score baseline it is given, in the same save', () => {
     expect(saveLevelStart(2, 3, 500, 'normal', { bestScoreAtStart: 900 })).toBe(true);
 

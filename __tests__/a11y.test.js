@@ -20,14 +20,18 @@ const AXE_OPTIONS = {
 };
 
 const MODAL_IDS = [
+  'keepGoingModal',
   'restartLevelModal',
   'nextLevelModal',
   'gameOverModal',
   'congratsModal',
   'howToPlayModal',
+  'achievementsModal',
   'leaderboardModal',
   'confirmHomeModal',
+  'confirmRestartGameDialog',
   'otherTabModal',
+  'zenSummaryModal',
 ];
 
 function loadRealPage() {
@@ -46,6 +50,9 @@ function loadStylesheet(relPath) {
 describe('accessibility checks with axe', () => {
   beforeAll(async () => {
     loadRealPage();
+    loadStylesheet('styles/base.css');
+    // Axe hit-tests open native dialogs, but jsdom has no layout or hit testing.
+    document.elementFromPoint ??= () => null;
     await import('../src/script.js');
     document.dispatchEvent(new Event('DOMContentLoaded'));
   });
@@ -61,6 +68,13 @@ describe('accessibility checks with axe', () => {
   test('the game screen after pressing Play has no violations', async () => {
     document.getElementById('playBtn').click();
     expect(document.getElementById('game-board-container').classList.contains('hidden')).toBe(false);
+    // Check accessibility while the first-play tutorial dialog is open
+    const tutorialOverlay = document.querySelector('.tutorial-overlay');
+    expect(tutorialOverlay).not.toBeNull();
+    expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
+    // Dismiss the tutorial and check accessibility of the live game screen
+    tutorialOverlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
     expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
   });
 
@@ -86,13 +100,32 @@ describe('accessibility checks with axe', () => {
     expect(getComputedStyle(document.querySelector('.home-bottom')).display).toBe('none');
   });
 
+  test('every dialog in index.html is listed for axe testing', () => {
+    const dialogIds = Array.from(document.querySelectorAll('dialog, [role="dialog"]'), (dialog) => dialog.id);
+    expect(dialogIds.sort()).toEqual([...MODAL_IDS].sort());
+  });
+
   test.each(MODAL_IDS)('the %s modal has no violations', async (modalId) => {
     const modal = document.getElementById(modalId);
-    modal.classList.remove('hidden');
+    const isNativeDialog = modal.localName === 'dialog';
+    // jsdom does not implement showModal().
+    if (isNativeDialog) {
+      modal.setAttribute('open', '');
+    } else {
+      modal.classList.remove('hidden');
+    }
     try {
-      expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
+      const results = await axe(document.body, AXE_OPTIONS);
+      expect(results).toHaveNoViolations();
+      // Confirm axe reached a button inside this dialog.
+      const buttonChecks = results.passes.find((rule) => rule.id === 'button-name');
+      expect(buttonChecks?.nodes.some(({ target }) => modal.contains(document.querySelector(target[0])))).toBe(true);
     } finally {
-      modal.classList.add('hidden');
+      if (isNativeDialog) {
+        modal.removeAttribute('open');
+      } else {
+        modal.classList.add('hidden');
+      }
     }
   });
 

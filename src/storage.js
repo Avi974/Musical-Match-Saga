@@ -15,6 +15,10 @@ const TIMER_MODE_KEY = 'musicalMatchSaga.timerMode';
 export const LEADERBOARD_KEY = 'musicalMatchSaga.leaderboard';
 export const LEADERBOARD_LIMIT = 10;
 
+// Tutorial completion key - kept apart from the game save so starting a new
+// game or a damaged save cannot wipe it. It only needs to persist once.
+export const TUTORIAL_COMPLETED_KEY = 'musicalMatchSaga.tutorialCompleted';
+
 function readStoreState() {
   let raw;
   try {
@@ -101,6 +105,31 @@ function cleanHighScore(value) {
   return Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+// Tutorial completion state
+export function hasTutorialCompleted() {
+  try {
+    const data = localStorage.getItem(TUTORIAL_COMPLETED_KEY);
+    return data === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markTutorialCompleted() {
+  try {
+    localStorage.setItem(TUTORIAL_COMPLETED_KEY, 'true');
+  } catch {
+    // storage may be blocked; don't crash
+  }
+}
+
+export function resetTutorialStatus() {
+  try {
+    localStorage.removeItem(TUTORIAL_COMPLETED_KEY);
+  } catch {
+    // storage may be blocked; don't crash
+  }
+}
 // A usable highest level is a whole number from 0 to LEVELS.length; anything else counts as 0.
 function cleanHighestLevel(value) {
   return isWholeNumberInRange(value, 0, LEVELS.length) ? value : 0;
@@ -140,6 +169,8 @@ export function saveHighestLevel(level) {
 }
 
 export function saveGameProgress(gameState, boardState) {
+  // Zen sessions are never saved, so they cannot overwrite level progress.
+  if (gameState?.mode === 'zen') {return true;}
   const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   const callerKeepGoing = gameState.keepGoingUsed;

@@ -18,10 +18,6 @@ export function resetBestScoreAtStart() {
     bestScoreAtStart = null;
 }
 
-export function getBestScoreAtStart() {
-    return bestScoreAtStart;
-}
-
 // Bring the baseline back after a reload from the saved game. Old saves
 // without the field restore to null, so rememberBestScore() falls back to
 // the current best score as before.
@@ -158,6 +154,8 @@ function applyWinBonus() {
 }
 
 export function handleLevelWin() {
+    // Zen sessions have no levels to win and never touch Best Score.
+    if (gameState.mode === 'zen') {return;}
     gameState.levelComplete = true;
     gameState.timerActive = false;
     stopTimer(gameState);
@@ -231,6 +229,8 @@ export function handleLevelWin() {
 }
 
 export function handleLevelLose(restartContainer, restartBtn, nextLevelBtn) {
+    // Zen sessions never end on their own and never cost a life.
+    if (gameState.mode === 'zen') {return;}
     gameState.levelComplete = true;
     gameState.timerActive = false;
     stopTimer(gameState);

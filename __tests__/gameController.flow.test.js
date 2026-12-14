@@ -31,6 +31,9 @@ jest.mock('../src/storage.js', () => ({
   saveTimerMode: jest.fn(() => true),
   getLeaderboard: jest.fn(() => []),
   canSave: jest.fn(() => true),
+  hasTutorialCompleted: jest.fn(() => true),
+  markTutorialCompleted: jest.fn(),
+  resetTutorialStatus: jest.fn(),
   // Real validators, so continueGame's handling of bad saves is tested for real.
   isValidSaveExceptBoard: jest.requireActual('../src/storage.js').isValidSaveExceptBoard,
   isValidBoardState: jest.requireActual('../src/storage.js').isValidBoardState,
@@ -104,7 +107,9 @@ import * as dom from '../src/domElements.js';
 import {
   resetGame,
   startGame,
-  restartGameFromBeginning,
+  startZenMode,
+  endZenSession,
+  hideZenSummary,
   continueGame,
   startLevel,
   restartLevel,
@@ -115,9 +120,11 @@ import {
   leaveForOtherTab,
   showGameUI,
   showMenu,
+  goHome,
   showLeaderboard,
   hideLeaderboard,
   setTimerMode,
+  replayTutorial,
 } from '../src/gameController.js';
 
 function validBoard(symbol = SYMBOLS[0]) {
@@ -150,6 +157,7 @@ describe('gameController flow', () => {
     dom.saveFailedNotice = el(true);
     dom.storageNotice = el(true);
     dom.objectiveCounters = el();
+    dom.totalScoreDisplay = el(true);
     dom.highScoreDisplay = el(true);
     dom.highestLevelDisplay = el(true);
     dom.continueButton = document.createElement('button');
@@ -177,9 +185,21 @@ describe('gameController flow', () => {
     dom.otherTabUseThisBtn.textContent = 'Keep this game';
     dom.otherTabGoHomeBtn = el();
     dom.otherTabGoHomeBtn.textContent = "Keep the other tab's game";
+    dom.matchesDisplay = el(true);
+    dom.endZenSessionBtn = document.createElement('button');
+    dom.endZenSessionBtn.classList.add('hidden');
+    dom.zenSummaryModal = el(true);
+    dom.zenSummaryScore = el();
+    dom.zenSummaryMatches = el();
+    dom.zenSummaryLongestCombo = el();
+    dom.zenSummaryContinueBtn = document.createElement('button');
+    dom.zenSummaryHomeBtn = document.createElement('button');
 
     // Reset the shared gameState singleton to a known baseline.
     Object.assign(gameState, {
+      mode: 'levels',
+      matchCount: 0,
+      longestCombo: 0,
       movesLeft: 0,
       score: 0,
       totalScore: 0,
@@ -260,7 +280,7 @@ describe('gameController flow', () => {
     gameState.timerMode = 'off';
     storageMock.loadGameProgress.mockReturnValueOnce({
       level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 20,
-      objectives: { alphaLeft: 2 }, boardState: [],
+      objectivesLeft: { alpha: 2 }, boardState: [],
     });
     continueGame();
     expect(timerMock.startTimer).not.toHaveBeenCalled();
@@ -272,7 +292,7 @@ describe('gameController flow', () => {
     gameState.timerMode = 'normal';
     storageMock.loadGameProgress.mockReturnValueOnce({
       level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 0,
-      objectives: { alphaLeft: 2 }, boardState: [],
+      objectivesLeft: { alpha: 2 }, boardState: [],
     });
     continueGame();
     expect(gameState.timer).toBe(mockLevels[0].timer);
@@ -380,11 +400,11 @@ describe('gameController flow', () => {
     });
   });
 
-  test('restartGameFromBeginning clears progress then starts a new game', () => {
+  test('startGame clears progress then starts a new game', () => {
     gameState.level = 2;
     storageMock.loadGameProgress.mockReturnValue({ level: 1 });
     storageMock.clearGameProgress.mockReturnValue(true);
-    restartGameFromBeginning();
+    startGame();
     expect(storageMock.clearGameProgress).toHaveBeenCalled();
     expect(gameState.level).toBe(1);
   });
@@ -403,7 +423,7 @@ describe('gameController flow', () => {
       totalScore: 100,
       movesLeft: 5,
       timer: 20,
-      objectives: { betaLeft: 1 },
+      objectivesLeft: { beta: 1 },
       boardState: [],
     });
     continueGame();
@@ -424,7 +444,7 @@ describe('gameController flow', () => {
       totalScore: 0,
       movesLeft: 0,
       timer: 0,
-      objectives: {},
+      objectivesLeft: {},
       boardState: [],
     });
     storageMock.clearGameProgress.mockReturnValue(true);
@@ -440,7 +460,7 @@ describe('gameController flow', () => {
     totalScore: 100,
     movesLeft: 5,
     timer: 20,
-    objectives: { betaLeft: 1 },
+    objectivesLeft: { beta: 1 },
     boardState: validBoard(),
   });
 
@@ -478,8 +498,8 @@ describe('gameController flow', () => {
     ['level is 99', (s) => { s.level = 99; }],
     ['movesLeft is negative', (s) => { s.movesLeft = -1; }],
     ['timer is not a number', (s) => { s.timer = NaN; }],
-    ['objectives do not match the level', (s) => { s.objectives = { alphaLeft: 1 }; }],
-    ['objectives are missing', (s) => { delete s.objectives; }],
+    ['objectives do not match the level', (s) => { s.objectivesLeft = { alpha: 1 }; }],
+    ['objectives are missing', (s) => { delete s.objectivesLeft; }],
     ])('continueGame starts a new game and says so when %s', (_name, damage) => {
     const save = goodSave();
     damage(save);
@@ -494,11 +514,11 @@ describe('gameController flow', () => {
     expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(false);
   });
 
-  test('restartGameFromBeginning shows the notice when clearing saved progress fails', () => {
+  test('startGame shows the notice when clearing saved progress fails', () => {
     storageMock.loadGameProgress.mockReturnValue({ level: 1 });
     storageMock.clearGameProgress.mockReturnValue(false);
 
-    restartGameFromBeginning();
+    startGame();
 
     expect(storageMock.clearGameProgress).toHaveBeenCalledTimes(1);
     expect(dom.saveFailedNotice.textContent).toBe("Couldn't save your progress. Your browser may be blocking storage.");
@@ -583,6 +603,50 @@ describe('gameController flow', () => {
     }
   });
 
+  // Keep Going after the timer setting changed since a No timer save (#525):
+  // the player chooses it, the way src/script.js handles the click.
+  const chooseKeepGoing = () => {
+    gameState.movesLeft += 5;
+    gameState.keepGoingUsed = true;
+    const wasRunning = gameState.modalWasRunning;
+    gameState.modalWasRunning = false;
+    const restart = jest.fn();
+    timerMock.resumeTimerAfterModal(gameState, wasRunning, restart);
+    return restart;
+  };
+
+  test.each(['normal', 'extra'])('Keep Going on a No timer save continued with timer %s gives the level its full time', timerMode => {
+    gameState.timerMode = timerMode;
+    storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, timer: 0 });
+
+    continueGame();
+
+    const fullTime = mockLevels[1].timer * TIMER_MODES[timerMode].factor;
+    expect(gameState.timer).toBe(fullTime);
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${fullTime}s`);
+
+    const restart = chooseKeepGoing();
+    // The countdown restarts from the full time, not from 0s, so the level is
+    // not lost on its first tick.
+    expect(restart).toHaveBeenCalled();
+    expect(gameState.timerActive).toBe(true);
+    expect(gameState.timer).toBe(fullTime);
+    expect(gameState.movesLeft).toBe(5);
+    expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
+  });
+
+  test('Keep Going on a Normal save with time left keeps the saved time', () => {
+    gameState.timerMode = 'normal';
+    storageMock.loadGameProgress.mockReturnValueOnce({ ...goodSave(), movesLeft: 0, timer: 20 });
+
+    continueGame();
+    expect(gameState.timer).toBe(20);
+
+    chooseKeepGoing();
+    expect(gameState.timer).toBe(20);
+    expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
+  });
+
   test.each([
     ['the wrong size', [['🎻', '🎹'], ['🎷', '🎺']]],
     ['an unknown symbol', (() => { const b = validBoard(); b[3][3] = 'X'; return b; })()],
@@ -607,7 +671,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 0,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState: validBoard('🎻'),
     });
     continueGame();
@@ -628,7 +692,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 20,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState,
     });
     continueGame();
@@ -649,7 +713,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 20,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState,
     });
     continueGame();
@@ -836,7 +900,7 @@ describe('gameController flow', () => {
     test('continueGame shows the restored timer immediately', () => {
       storageMock.loadGameProgress.mockReturnValueOnce({
         level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 15,
-        objectives: { alphaLeft: 2 }, boardState: [],
+        objectivesLeft: { alpha: 2 }, boardState: [],
       });
       continueGame();
       expect(dom.timerDisplay.textContent).toBe('Time: 15s');
@@ -846,7 +910,7 @@ describe('gameController flow', () => {
     test('continueGame shows the full time when a saved no-timer level is resumed with the timer on', () => {
       storageMock.loadGameProgress.mockReturnValueOnce({
         level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 0,
-        objectives: { alphaLeft: 2 }, boardState: [],
+        objectivesLeft: { alpha: 2 }, boardState: [],
       });
       continueGame();
       expect(gameState.timer).toBe(mockLevels[0].timer);
@@ -914,6 +978,19 @@ describe('gameController flow', () => {
       leaveForOtherTab();
       expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
       expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
+    });
+
+    test('leaving for the other tab invalidates the session so an in-flight swap cannot auto-save over its save', () => {
+      const sessionId = gameState.sessionId;
+
+      leaveForOtherTab();
+
+      // Same invalidation goHome()/endZenSession() do: a trySwap still
+      // awaiting animation captured the old id and must abort when it
+      // resumes, rather than auto-saving this tab's game over the other
+      // tab's save that leaveForOtherTab exists to keep.
+      expect(gameState.sessionId).toBe(sessionId + 1);
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
     });
 
     test('with a save in another tab it offers to keep either game', () => {
@@ -1148,7 +1225,7 @@ describe('gameController flow', () => {
         totalScore: 100,
         movesLeft: mockLevels[1].moves,
         timer: mockLevels[1].timer,
-        objectives: { betaLeft: 3 },
+        objectivesLeft: { beta: 3 },
         boardState: null,
       });
 
@@ -1158,6 +1235,178 @@ describe('gameController flow', () => {
       continueGame();
       expect(gameState.level).toBe(2);
       expect(gameState.levelComplete).toBe(false);
+    });
+  });
+
+  describe('zen mode', () => {
+    test.each(['normal', 'extra', 'off'])('startZenMode starts an unlimited session and never starts the %s timer', (timerMode) => {
+      gameState.timerMode = timerMode;
+      gameState.level = 3;
+      gameState.lives = 2;
+      gameState.score = 800;
+      gameState.totalScore = 1200;
+
+      startZenMode();
+
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.movesLeft).toBe(Infinity);
+      expect(gameState.timer).toBe(0);
+      expect(gameState.timerActive).toBe(true);
+      expect(gameState.score).toBe(0);
+      expect(gameState.matchCount).toBe(0);
+      expect(gameState.longestCombo).toBe(0);
+      // Level progress held in memory is not rewritten by Zen.
+      expect(gameState.level).toBe(3);
+      expect(gameState.lives).toBe(2);
+      expect(timerMock.startTimer).not.toHaveBeenCalled();
+      expect(boardMock.generateGameBoard).toHaveBeenCalled();
+      // Nothing is saved or cleared: a saved level game survives Zen intact.
+      expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
+      expect(storageMock.saveHighScore).not.toHaveBeenCalled();
+    });
+
+    test('startZenMode hides timer, moves, lives and objectives and shows score, matches and End session', () => {
+      startZenMode();
+
+      expect(dom.levelDisplay.textContent).toBe('Zen mode');
+      expect(dom.timerDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.movesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.livesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.objectiveCounters.classList.contains('hidden')).toBe(true);
+      expect(dom.totalScoreDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.scoreDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.matchesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.matchesDisplay.textContent).toBe('Matches: 0');
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(false);
+    });
+
+    test('showGameUI in levels mode hides the Zen controls again', () => {
+      gameState.mode = 'levels';
+      showGameUI();
+
+      expect(dom.matchesDisplay.classList.contains('hidden')).toBe(true);
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(true);
+      expect(dom.movesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.livesDisplay.classList.contains('hidden')).toBe(false);
+      expect(dom.objectiveCounters.classList.contains('hidden')).toBe(false);
+    });
+
+    test('autoSaveProgress does nothing in zen mode', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      autoSaveProgress();
+
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
+    test('endZenSession shows score, matches and longest combo, and Keep playing resumes', () => {
+      startZenMode();
+      dom.zenSummaryModal.append(
+        dom.zenSummaryScore, dom.zenSummaryMatches, dom.zenSummaryLongestCombo,
+        dom.zenSummaryContinueBtn, dom.zenSummaryHomeBtn,
+      );
+      document.body.append(dom.zenSummaryModal, dom.endZenSessionBtn);
+      try {
+        Object.assign(gameState, { score: 1234, matchCount: 7, longestCombo: 3 });
+
+        endZenSession();
+
+        expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(false);
+        expect(dom.zenSummaryScore.textContent).toBe('Score: 1,234');
+        expect(dom.zenSummaryMatches.textContent).toBe('Matches: 7');
+        expect(dom.zenSummaryLongestCombo.textContent).toBe('Longest combo: 3');
+        expect(gameState.timerActive).toBe(false);
+        expect(document.activeElement).toBe(dom.zenSummaryContinueBtn);
+        expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+        expect(storageMock.saveHighScore).not.toHaveBeenCalled();
+
+        hideZenSummary();
+
+        expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(true);
+        expect(gameState.mode).toBe('zen');
+        expect(gameState.timerActive).toBe(true);
+        expect(document.activeElement).toBe(dom.endZenSessionBtn);
+      } finally {
+        dom.zenSummaryModal.remove();
+        dom.endZenSessionBtn.remove();
+      }
+    });
+
+    test('endZenSession does nothing outside zen mode', () => {
+      gameState.mode = 'levels';
+      endZenSession();
+      expect(dom.zenSummaryModal.classList.contains('hidden')).toBe(true);
+    });
+
+    test('ending the zen session and going home invalidate the session so an in-flight swap aborts', () => {
+      startZenMode();
+      const zenSessionId = gameState.sessionId;
+
+      endZenSession();
+
+      // An async swap captured the pre-end session id; bumping it makes
+      // its continuation ignore the stale Zen result.
+      expect(gameState.sessionId).toBe(zenSessionId + 1);
+
+      goHome();
+
+      expect(gameState.sessionId).toBe(zenSessionId + 2);
+      expect(gameState.mode).toBe('levels');
+    });
+
+    test('going home from zen saves nothing and returns to levels mode at the menu', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      goHome();
+
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+      expect(storageMock.saveLevelStart).not.toHaveBeenCalled();
+      expect(gameState.mode).toBe('levels');
+      expect(dom.container.classList.contains('game-active')).toBe(false);
+    });
+
+    test('starting a level game after zen restores levels mode and the timer', () => {
+      startZenMode();
+      jest.clearAllMocks();
+
+      startGame();
+
+      expect(gameState.mode).toBe('levels');
+      expect(gameState.level).toBe(1);
+      expect(gameState.movesLeft).toBe(mockLevels[0].moves);
+      expect(timerMock.startTimer).toHaveBeenCalled();
+      expect(dom.endZenSessionBtn.classList.contains('hidden')).toBe(true);
+      expect(dom.timerDisplay.classList.contains('hidden')).toBe(false);
+    });
+
+    test('restartLevel in zen mode starts a fresh zen session instead of a level', () => {
+      startZenMode();
+      gameState.score = 500;
+      gameState.matchCount = 4;
+      jest.clearAllMocks();
+
+      restartLevel();
+
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.score).toBe(0);
+      expect(gameState.matchCount).toBe(0);
+      expect(timerMock.startTimer).not.toHaveBeenCalled();
+      expect(storageMock.saveGameProgress).not.toHaveBeenCalled();
+    });
+
+    test('a saved game changing in another tab does not interrupt zen mode', () => {
+      startZenMode();
+      dom.gameBoardContainer.classList.remove('hidden');
+
+      handleSavedGameChangedElsewhere();
+
+      expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
+      expect(gameState.mode).toBe('zen');
+      expect(gameState.timerActive).toBe(true);
     });
   });
 
@@ -1232,5 +1481,100 @@ describe('gameController flow', () => {
       expect(dom.leaderboardModal.classList.contains('hidden')).toBe(true);
       expect(document.activeElement).toBe(dom.leaderboardBtn);
     });
+  });
+
+  test('does not consume moves, time, or lives while the tutorial is shown and populates level-1 preview HUD', () => {
+    const uiMock = require('../src/ui.js');
+    uiMock.updateMovesDisplay.mockClear();
+    uiMock.updateObjectiveCounters.mockClear();
+    storageMock.hasTutorialCompleted.mockReturnValueOnce(false);
+
+    startGame();
+
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(gameState.timerActive).toBe(false);
+    expect(gameState.movesLeft).toBe(0);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+    // HUD shows level-1 values while the tutorial is open so steps 2-3 are meaningful.
+    expect(dom.levelDisplay.textContent).toBe('Level 1');
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${mockLevels[0].timer}s`);
+    expect(uiMock.updateMovesDisplay).toHaveBeenCalledWith(dom.movesDisplay, mockLevels[0].moves);
+    expect(uiMock.updateObjectiveCounters).toHaveBeenCalledWith(
+      dom.objectiveCounters,
+      mockLevels[0].objectives,
+      { objectivesLeft: { alpha: 2 } }
+    );
+
+    // Escaping the tutorial starts level 1 with its full resources intact.
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(timerMock.startTimer).toHaveBeenCalledTimes(1);
+    expect(gameState.movesLeft).toBe(mockLevels[0].moves);
+    expect(gameState.timer).toBe(mockLevels[0].timer);
+    expect(gameState.lives).toBe(INITIAL_LIVES);
+  });
+
+  test('replayTutorial preserves an existing saved game and returns to the menu on completion', () => {
+    const savedProgress = {
+      level: 2,
+      lives: 4,
+      score: 120,
+      totalScore: 500,
+      movesLeft: 8,
+      timer: 25,
+      timerMode: 'normal',
+      objectivesLeft: { beta: 1 },
+      boardState: validBoard(),
+    };
+    storageMock.loadGameProgress.mockReturnValue(savedProgress);
+    storageMock.clearGameProgress.mockClear();
+    storageMock.hasTutorialCompleted.mockReturnValue(true);
+
+    replayTutorial();
+
+    // Must not wipe saved progress when replaying the tutorial
+    expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(dom.timerDisplay.textContent).toBe(`Time: ${mockLevels[0].timer}s`);
+
+    // Closing the replayed tutorial returns to the home menu with the save intact
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storageMock.clearGameProgress).not.toHaveBeenCalled();
+    expect(timerMock.startTimer).not.toHaveBeenCalled();
+    expect(dom.continueButton.classList.contains('hidden')).toBe(false);
+  });
+});
+
+
+describe('first-play tutorial flow in startGame and finishTutorialAndStart', () => {
+  test('shows tutorial on first play when hasTutorialCompleted returns false and marks completed on finish', () => {
+    const storage = require('../src/storage.js');
+    const { finishTutorialAndStart } = require('../src/gameController.js');
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    storage.markTutorialCompleted.mockClear();
+
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+
+    // Pressing Escape completes and persists tutorial status without throwing
+    const overlay = document.querySelector('.tutorial-overlay');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(1);
+
+    // Direct finishTutorialAndStart hides overlay and marks completed
+    storage.hasTutorialCompleted.mockReturnValueOnce(false);
+    startGame();
+    expect(document.querySelector('.tutorial-overlay')).not.toBeNull();
+    finishTutorialAndStart();
+    expect(document.querySelector('.tutorial-overlay')).toBeNull();
+    expect(storage.markTutorialCompleted).toHaveBeenCalledTimes(2);
   });
 });

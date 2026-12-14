@@ -11,11 +11,14 @@ import {
   showMenu,
   hideGameOver,
   startGame,
+  replayTutorial,
+  startZenMode,
+  endZenSession,
+  hideZenSummary,
   continueGame,
   restartLevel,
   nextLevel,
   goHome,
-  restartGameFromBeginning,
   handleSavedGameChangedElsewhere,
   showLeaderboard,
   hideLeaderboard,
@@ -40,6 +43,23 @@ function bindEvents() {
     dom.playButton.addEventListener('click', startGame);
   }
 
+  // Zen mode button event
+  if (dom.zenButton) {
+    dom.zenButton.addEventListener('click', startZenMode);
+  }
+
+  // End session (Zen) shows the session summary; from there the player can
+  // keep playing the same session or go home (which saves nothing in Zen).
+  if (dom.endZenSessionBtn) {
+    dom.endZenSessionBtn.addEventListener('click', endZenSession);
+  }
+  if (dom.zenSummaryContinueBtn) {
+    dom.zenSummaryContinueBtn.addEventListener('click', hideZenSummary);
+  }
+  if (dom.zenSummaryHomeBtn) {
+    dom.zenSummaryHomeBtn.addEventListener('click', goHome);
+  }
+
   // Continue Game button event
   if (dom.continueButton) {
     dom.continueButton.addEventListener('click', continueGame);
@@ -53,15 +73,18 @@ function bindEvents() {
         const modal = document.getElementById('confirmHomeModal');
         modal.classList.remove('hidden');
         const saveWorks = canSave();
+        const inZenMode = gameState.mode === 'zen';
         const confirmHomeText = document.getElementById('confirmHomeText');
         if (confirmHomeText) {
-          confirmHomeText.textContent = saveWorks
-            ? "We'll save your progress so you can carry on later."
-            : "Your browser is blocking storage, so your progress won't be saved.";
+          confirmHomeText.textContent = inZenMode
+            ? 'Zen mode is not saved, so this session will end.'
+            : saveWorks
+              ? "We'll save your progress so you can carry on later."
+              : "Your browser is blocking storage, so your progress won't be saved.";
         }
         const confirmHomeButton = document.getElementById('confirmHomeBtn');
         if (confirmHomeButton) {
-          confirmHomeButton.textContent = saveWorks ? 'Save and go home' : 'Go home';
+          confirmHomeButton.textContent = !inZenMode && saveWorks ? 'Save and go home' : 'Go home';
         }
 
         const wasRunning = pauseTimerForModal(gameState);
@@ -121,7 +144,7 @@ function bindEvents() {
     startAgainBtn.addEventListener('click', () => restartGameDialog.close('restart'));
     restartGameDialog.addEventListener('close', () => {
       if (restartGameDialog.returnValue === 'restart') {
-        restartGameFromBeginning();
+        startGame();
       } else {
         dom.restartGameBtn.focus();
       }
@@ -163,6 +186,16 @@ function bindEvents() {
     dom.closeHowToPlay.addEventListener('click', () => {
       hideElement(dom.howToPlayModal);
     });
+  }
+  if (dom.howToPlayModal) {
+    const tutorialLink = dom.howToPlayModal.querySelector('#playTutorialLink');
+    if (tutorialLink) {
+      tutorialLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        hideElement(dom.howToPlayModal);
+        replayTutorial();
+      });
+    }
   }
 
   // Achievements screen events
@@ -279,7 +312,8 @@ function init() {
     gameBoard: dom.gameBoard,
     movesDisplay: dom.movesDisplay,
     scoreDisplay: dom.scoreDisplay,
-    totalScoreDisplay: dom.totalScoreDisplay
+    totalScoreDisplay: dom.totalScoreDisplay,
+    matchesDisplay: dom.matchesDisplay
   });
 
   bindEvents();

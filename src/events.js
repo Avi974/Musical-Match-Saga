@@ -6,14 +6,13 @@
  * game board. Removes previous listeners by cloning each cell, then attaches
  * new listeners and restores focus if the active cell was replaced.
  * @param {HTMLElement} gameBoard - The game board container.
- * @param {number} boardSize - The size of the board (unused, for API compatibility).
  * @param {Function} onDragStart - Handler for dragstart.
  * @param {Function} onDrop - Handler for drop.
  * @param {Function} onTouchStart - Handler for touchstart.
  * @param {Function} onTouchEnd - Handler for touchend.
  * @param {Function} [onActivate] - Handler for tap/click/keyboard select-and-swap.
  */
-export function wireUpCellEvents(gameBoard, boardSize, onDragStart, onDrop, onTouchStart, onTouchEnd, onActivate) {
+export function wireUpCellEvents(gameBoard, onDragStart, onDrop, onTouchStart, onTouchEnd, onActivate) {
   // Replace each cell with a clone to remove old listeners
   const cells = Array.from(gameBoard.querySelectorAll('.cell'));
   const focusedCell = gameBoard.ownerDocument.activeElement;
