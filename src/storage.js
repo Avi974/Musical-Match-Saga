@@ -3,6 +3,7 @@ import { LEVELS } from './levels.js';
 import { BOARD_SIZE, SYMBOLS, INITIAL_LIVES, TIMER_MODES, DEFAULT_TIMER_MODE, SPECIAL_TYPES } from './constants.js';
 
 export const STORAGE_KEY = 'musicalMatchSaga';
+export const BACKUP_KEY = 'musicalMatchSaga.backup';
 // Saves written before versions existed count as version 1. Version 2 stores
 // objective progress in objectivesLeft, keyed by objective label.
 export const SAVE_VERSION = 2;
@@ -18,18 +19,65 @@ export const LEADERBOARD_LIMIT = 10;
 // game or a damaged save cannot wipe it. It only needs to persist once.
 export const TUTORIAL_COMPLETED_KEY = 'musicalMatchSaga.tutorialCompleted';
 
-export function readStore() {
+function readStoreState() {
+  let raw;
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
-    const parsed = data ? JSON.parse(data) : null;
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    raw = localStorage.getItem(STORAGE_KEY);
   } catch (e) {
     console.error('Error reading from localStorage:', e);
-    return {};
+    return { data: {}, damagedRaw: null, readFailed: true };
+  }
+
+  if (raw === null || raw === '') {
+    return { data: {}, damagedRaw: null, readFailed: false };
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    const data = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    return { data, damagedRaw: null, readFailed: false };
+  } catch {
+    return { data: {}, damagedRaw: raw, readFailed: false };
   }
 }
 
-function writeStore(parsed) {
+export function readStore() {
+  return readStoreState().data;
+}
+
+// Keep one raw copy of unparseable save text before writeStore replaces it.
+// Returns false if the backup cannot be checked or written so callers do not
+// overwrite recoverable bytes.
+function preserveDamagedSave(damagedRaw) {
+  if (damagedRaw === null || damagedRaw === '') {return true;}
+
+  try {
+    if (localStorage.getItem(BACKUP_KEY) !== null) {
+      return true;
+    }
+
+    localStorage.setItem(BACKUP_KEY, damagedRaw);
+    console.warn(
+      `Saved game data in "${STORAGE_KEY}" was damaged and could not be parsed. A copy was saved to "${BACKUP_KEY}".`
+    );
+    return true;
+  } catch (e) {
+    console.error('Error backing up damaged localStorage data:', e);
+    return false;
+  }
+}
+
+function writeStore(parsed, { damagedRaw = null, readFailed = false } = {}) {
+  // Never overwrite primary storage when the prior read failed; an unreadable
+  // existing save cannot be merged or backed up safely.
+  if (readFailed) {
+    return false;
+  }
+
+  if (!preserveDamagedSave(damagedRaw)) {
+    return false;
+  }
+
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     return true;
@@ -92,14 +140,14 @@ export function getHighScore() {
 }
 
 export function saveHighScore(score) {
-  const parsed = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   // Only update if new score is a whole number and higher than the cleaned stored score
   if (Number.isInteger(score) && score > cleanHighScore(parsed.highScore)) {
     parsed.highScore = score;
     // A new best and whether the write succeeded are separate results:
     // a score that is not a new best is not a failed save.
-    return { isNewBest: true, saved: writeStore(parsed) };
+    return { isNewBest: true, saved: writeStore(parsed, { damagedRaw, readFailed }) };
   }
   return { isNewBest: false, saved: true };
 }
@@ -109,13 +157,13 @@ export function getHighestLevel() {
 }
 
 export function saveHighestLevel(level) {
-  const parsed = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   // Only update if new level is valid and higher than the cleaned stored level
   if (isWholeNumberInRange(level, 0, LEVELS.length) && level > cleanHighestLevel(parsed.highestLevel)) {
     parsed.highestLevel = level;
     // As with saveHighScore: a level that is not higher is not a failed save.
-    return { updated: true, saved: writeStore(parsed) };
+    return { updated: true, saved: writeStore(parsed, { damagedRaw, readFailed }) };
   }
   return { updated: false, saved: true };
 }
@@ -123,7 +171,7 @@ export function saveHighestLevel(level) {
 export function saveGameProgress(gameState, boardState) {
   // Zen sessions are never saved, so they cannot overwrite level progress.
   if (gameState?.mode === 'zen') {return true;}
-  const parsed = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
 
   const callerKeepGoing = gameState.keepGoingUsed;
   const existingKeepGoing = parsed.savedProgress?.keepGoingUsed;
@@ -152,7 +200,7 @@ export function saveGameProgress(gameState, boardState) {
     ...(bestScoreAtStart !== undefined ? { bestScoreAtStart } : {}),
   };
 
-  return writeStore(parsed);
+  return writeStore(parsed, { damagedRaw, readFailed });
 }
 
 // An empty board tells Continue to generate a fresh board for this level.
@@ -213,10 +261,11 @@ export function loadGameProgress() {
 }
 
 export function clearGameProgress() {
-  const parsed = readStore();
+  const { data: parsed, damagedRaw, readFailed } = readStoreState();
+  if (readFailed) {return false;}
   if (parsed.savedProgress) {
     delete parsed.savedProgress;
-    return writeStore(parsed);
+    return writeStore(parsed, { damagedRaw, readFailed });
   }
   return false;
 }
