@@ -628,6 +628,7 @@ function showScorePopup(points, cells, type = 'score', comboLevel = 1) {
 
   const popup = document.createElement('div');
   popup.className = `score-popup${type === 'combo' ? ' combo-popup' : ''}`;
+  popup.setAttribute('aria-hidden', 'true');  
   popup.textContent = type === 'combo'
     ? `Combo x${comboLevel} +${points}`
     : `+${points}`;
