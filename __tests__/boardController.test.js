@@ -183,6 +183,9 @@ describe('showScorePopup', () => {
         const cell = document.createElement('div');
         showScorePopup(10, [cell]);
         expect(gameBoard.querySelector('.score-popup').getAttribute('aria-hidden')).toBe('true');
+        expect(gameBoard.querySelector('.score-popup').getAttribute('aria-live')).toBeNull();
+        expect(gameBoard.querySelector('.score-popup').getAttribute('role')).toBeNull();
+        expect(gameBoard.querySelector('.score-popup').querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull();
     });
 });
 
