@@ -110,7 +110,6 @@ import {
   startZenMode,
   endZenSession,
   hideZenSummary,
-  restartGameFromBeginning,
   continueGame,
   startLevel,
   restartLevel,
@@ -281,7 +280,7 @@ describe('gameController flow', () => {
     gameState.timerMode = 'off';
     storageMock.loadGameProgress.mockReturnValueOnce({
       level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 20,
-      objectives: { alphaLeft: 2 }, boardState: [],
+      objectivesLeft: { alpha: 2 }, boardState: [],
     });
     continueGame();
     expect(timerMock.startTimer).not.toHaveBeenCalled();
@@ -293,7 +292,7 @@ describe('gameController flow', () => {
     gameState.timerMode = 'normal';
     storageMock.loadGameProgress.mockReturnValueOnce({
       level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 0,
-      objectives: { alphaLeft: 2 }, boardState: [],
+      objectivesLeft: { alpha: 2 }, boardState: [],
     });
     continueGame();
     expect(gameState.timer).toBe(mockLevels[0].timer);
@@ -401,11 +400,11 @@ describe('gameController flow', () => {
     });
   });
 
-  test('restartGameFromBeginning clears progress then starts a new game', () => {
+  test('startGame clears progress then starts a new game', () => {
     gameState.level = 2;
     storageMock.loadGameProgress.mockReturnValue({ level: 1 });
     storageMock.clearGameProgress.mockReturnValue(true);
-    restartGameFromBeginning();
+    startGame();
     expect(storageMock.clearGameProgress).toHaveBeenCalled();
     expect(gameState.level).toBe(1);
   });
@@ -424,7 +423,7 @@ describe('gameController flow', () => {
       totalScore: 100,
       movesLeft: 5,
       timer: 20,
-      objectives: { betaLeft: 1 },
+      objectivesLeft: { beta: 1 },
       boardState: [],
     });
     continueGame();
@@ -445,7 +444,7 @@ describe('gameController flow', () => {
       totalScore: 0,
       movesLeft: 0,
       timer: 0,
-      objectives: {},
+      objectivesLeft: {},
       boardState: [],
     });
     storageMock.clearGameProgress.mockReturnValue(true);
@@ -461,7 +460,7 @@ describe('gameController flow', () => {
     totalScore: 100,
     movesLeft: 5,
     timer: 20,
-    objectives: { betaLeft: 1 },
+    objectivesLeft: { beta: 1 },
     boardState: validBoard(),
   });
 
@@ -499,8 +498,8 @@ describe('gameController flow', () => {
     ['level is 99', (s) => { s.level = 99; }],
     ['movesLeft is negative', (s) => { s.movesLeft = -1; }],
     ['timer is not a number', (s) => { s.timer = NaN; }],
-    ['objectives do not match the level', (s) => { s.objectives = { alphaLeft: 1 }; }],
-    ['objectives are missing', (s) => { delete s.objectives; }],
+    ['objectives do not match the level', (s) => { s.objectivesLeft = { alpha: 1 }; }],
+    ['objectives are missing', (s) => { delete s.objectivesLeft; }],
     ])('continueGame starts a new game and says so when %s', (_name, damage) => {
     const save = goodSave();
     damage(save);
@@ -515,11 +514,11 @@ describe('gameController flow', () => {
     expect(dom.saveFailedNotice.classList.contains('hidden')).toBe(false);
   });
 
-  test('restartGameFromBeginning shows the notice when clearing saved progress fails', () => {
+  test('startGame shows the notice when clearing saved progress fails', () => {
     storageMock.loadGameProgress.mockReturnValue({ level: 1 });
     storageMock.clearGameProgress.mockReturnValue(false);
 
-    restartGameFromBeginning();
+    startGame();
 
     expect(storageMock.clearGameProgress).toHaveBeenCalledTimes(1);
     expect(dom.saveFailedNotice.textContent).toBe("Couldn't save your progress. Your browser may be blocking storage.");
@@ -672,7 +671,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 0,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState: validBoard('🎻'),
     });
     continueGame();
@@ -693,7 +692,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 20,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState,
     });
     continueGame();
@@ -714,7 +713,7 @@ describe('gameController flow', () => {
       totalScore: 10,
       movesLeft: 8,
       timer: 20,
-      objectives: { alphaLeft: 2 },
+      objectivesLeft: { alpha: 2 },
       boardState,
     });
     continueGame();
@@ -901,7 +900,7 @@ describe('gameController flow', () => {
     test('continueGame shows the restored timer immediately', () => {
       storageMock.loadGameProgress.mockReturnValueOnce({
         level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 15,
-        objectives: { alphaLeft: 2 }, boardState: [],
+        objectivesLeft: { alpha: 2 }, boardState: [],
       });
       continueGame();
       expect(dom.timerDisplay.textContent).toBe('Time: 15s');
@@ -911,7 +910,7 @@ describe('gameController flow', () => {
     test('continueGame shows the full time when a saved no-timer level is resumed with the timer on', () => {
       storageMock.loadGameProgress.mockReturnValueOnce({
         level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 0,
-        objectives: { alphaLeft: 2 }, boardState: [],
+        objectivesLeft: { alpha: 2 }, boardState: [],
       });
       continueGame();
       expect(gameState.timer).toBe(mockLevels[0].timer);
@@ -1226,7 +1225,7 @@ describe('gameController flow', () => {
         totalScore: 100,
         movesLeft: mockLevels[1].moves,
         timer: mockLevels[1].timer,
-        objectives: { betaLeft: 3 },
+        objectivesLeft: { beta: 3 },
         boardState: null,
       });
 

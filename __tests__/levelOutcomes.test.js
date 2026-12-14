@@ -1,7 +1,7 @@
 // levelOutcomes.test.js - Unit tests for levelOutcomes.js
 // Add your tests here
 import { gameState, resetGameState } from '../src/gameState.js';
-import { handleLevelWin, handleLevelLose, resetBestScoreAtStart, restoreBestScoreAtStart, getBestScoreAtStart, resetFinishedGameRecorded } from '../src/levelOutcomes.js';
+import { handleLevelWin, handleLevelLose, resetBestScoreAtStart, restoreBestScoreAtStart, resetFinishedGameRecorded } from '../src/levelOutcomes.js';
 import { LEVELS } from '../src/levels.js';
 import { getHighScore, getHighestLevel, loadGameProgress, saveGameProgress, saveHighScore, saveHighestLevel, isValidSaveExceptBoard, getLeaderboard, LEADERBOARD_KEY } from '../src/storage.js';
 import { BOARD_SIZE, SYMBOLS, TIMER_MODES, MOVE_BONUS, TIME_BONUS } from '../src/constants.js';
@@ -938,15 +938,28 @@ describe('levelOutcomes', () => {
       expect(document.getElementById('gameOverNewBest').classList.contains('hidden')).toBe(false);
     });
 
-    test('restore rejects malformed baselines instead of trusting the save', () => {
-      restoreBestScoreAtStart('nope');
-      expect(getBestScoreAtStart()).toBeNull();
-      restoreBestScoreAtStart(-3);
-      expect(getBestScoreAtStart()).toBeNull();
-      restoreBestScoreAtStart(500);
-      expect(getBestScoreAtStart()).toBe(500);
-      resetBestScoreAtStart();
-    });
+    test.each(['nope', -3])(
+      'an invalid saved baseline falls back to the current high score in the game-over dialog (%s)',
+      (savedBaseline) => {
+        saveHighScore(500);
+        restoreBestScoreAtStart(savedBaseline);
+
+        gameState.lives = 1;
+        gameState.totalScore = 600;
+
+        document.body.innerHTML = `
+          <div id="gameOverModal" class="hidden">
+            <p id="gameOverFinalScore"></p>
+            <p id="gameOverLevel"></p>
+            <p id="gameOverNewBest" class="hidden">New best score!</p>
+          </div>`;
+
+        handleLevelLose(null, null, null);
+
+        expect(document.getElementById('gameOverModal').classList.contains('hidden')).toBe(false);
+        expect(document.getElementById('gameOverNewBest').classList.contains('hidden')).toBe(false);
+      }
+    );
   });
 
   describe('leaderboard entries (#512)', () => {

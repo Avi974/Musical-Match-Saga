@@ -78,6 +78,7 @@ export const ACHIEVEMENTS = [
 
 // Recording hooks, called from the game code as play happens.
 
+// Test helper: reset in-memory achievement progress between tests.
 export function resetAchievementsProgress() {
   Object.keys(progress).forEach((key) => {
     progress[key] = key === 'maxMatchSize' || key === 'chainDepth' ? 0 : false;
@@ -147,14 +148,6 @@ function buildContext() {
     finishedWithMovesLeft: progress.finishedWithMovesLeft,
     allLevelsComplete: progress.allLevelsComplete
   };
-}
-
-export function isAchievementUnlocked(id) {
-  return getUnlockedAchievements().includes(id);
-}
-
-export function getUnlockedAchievementIds() {
-  return getUnlockedAchievements();
 }
 
 // Ids already announced this session. Kept in memory so a failed storage

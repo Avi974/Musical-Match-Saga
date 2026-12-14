@@ -30,7 +30,6 @@ jest.mock('../src/gameController.js', () => ({
   restartLevel: jest.fn(),
   nextLevel: jest.fn(),
   goHome: jest.fn(),
-  restartGameFromBeginning: jest.fn(),
   handleSavedGameChangedElsewhere: jest.fn(),
   showLeaderboard: jest.fn(),
   hideLeaderboard: jest.fn(),
@@ -164,7 +163,7 @@ describe('script.js entry point', () => {
     trigger.classList.remove('hidden');
     trigger.click();
 
-    expect(gc.restartGameFromBeginning).not.toHaveBeenCalled();
+    expect(gc.startGame).not.toHaveBeenCalled();
 
     const dialog = byId('confirmRestartGameDialog');
     const cancel = byId('keepProgressBtn');
@@ -175,7 +174,7 @@ describe('script.js entry point', () => {
     cancel.click();
 
     expect(dialog.open).toBe(false);
-    expect(gc.restartGameFromBeginning).not.toHaveBeenCalled();
+    expect(gc.startGame).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -184,7 +183,7 @@ describe('script.js entry point', () => {
     byId('startAgainBtn').click();
 
     expect(byId('confirmRestartGameDialog').open).toBe(false);
-    expect(gc.restartGameFromBeginning).toHaveBeenCalledTimes(1);
+    expect(gc.startGame).toHaveBeenCalledTimes(1);
   });
 
   test('How to Play opens its modal and the close button hides it', () => {

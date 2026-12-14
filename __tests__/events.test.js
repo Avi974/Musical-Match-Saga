@@ -12,13 +12,12 @@ describe('events', () => {
       cell.className = 'cell';
       gameBoard.appendChild(cell);
     }
-    const BOARD_SIZE = 3;
     const onDragStart = jest.fn();
     const onDrop = jest.fn();
     const onTouchStart = jest.fn();
     const onTouchEnd = jest.fn();
 
-    wireUpCellEvents(gameBoard, BOARD_SIZE, onDragStart, onDrop, onTouchStart, onTouchEnd);
+    wireUpCellEvents(gameBoard, onDragStart, onDrop, onTouchStart, onTouchEnd);
 
     const cells = Array.from(gameBoard.children);
     cells.forEach(cell => {
@@ -48,7 +47,7 @@ describe('events', () => {
     gameBoard.appendChild(cell);
     const onActivate = jest.fn();
 
-    wireUpCellEvents(gameBoard, 1, () => {}, () => {}, () => {}, () => {}, onActivate);
+    wireUpCellEvents(gameBoard, () => {}, () => {}, () => {}, () => {}, onActivate);
 
     const wiredCell = gameBoard.querySelector('.cell');
     wiredCell.dispatchEvent(new MouseEvent('click'));
@@ -74,7 +73,7 @@ describe('events', () => {
     gameBoard.appendChild(cell);
 
     expect(() => {
-      wireUpCellEvents(gameBoard, 1, () => {}, () => {}, () => {}, () => {});
+      wireUpCellEvents(gameBoard, () => {}, () => {}, () => {}, () => {});
       gameBoard.querySelector('.cell').dispatchEvent(new MouseEvent('click'));
     }).not.toThrow();
   });
@@ -86,8 +85,7 @@ describe('events', () => {
       cell.className = 'cell';
       gameBoard.appendChild(cell);
     }
-    const BOARD_SIZE = 3;
-    wireUpCellEvents(gameBoard, BOARD_SIZE, () => {}, () => {}, () => {}, () => {});
+    wireUpCellEvents(gameBoard, () => {}, () => {}, () => {}, () => {});
 
     const cells = Array.from(gameBoard.children);
     cells.forEach(cell => {

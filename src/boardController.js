@@ -22,6 +22,7 @@ import {
   SYMBOLS,
   SYMBOL_TO_NAME,
   SPECIAL_TYPES,
+  COMBO_CLEARS,
   SPECIAL_TO_LABEL,
   SPECIAL_BONUS,
   SPECIAL_TILE_BONUS,
@@ -125,11 +126,11 @@ function collectSpecialClears(initialCells, initialQueue, cellGrid, allCells, pr
     });
 
     const affected = [];
-    if (special === 'board-clear') {
+    if (special === COMBO_CLEARS.BOARD) {
       allCells.forEach(c => {
         if (getTileData(c).symbol) {affected.push(c);}
       });
-    } else if (special === 'cross-clear') {
+    } else if (special === COMBO_CLEARS.CROSS) {
       if (pos) {
         (cellGrid[pos.row] || []).forEach(c => { if (c) {affected.push(c);} });
         cellGrid.forEach(rowCells => { if (rowCells[pos.col]) {affected.push(rowCells[pos.col]);} });
@@ -302,7 +303,7 @@ function resolveSpecialSwapClears(sourceCell, targetCell, cellGrid, allCells) {
   const queue = [];
 
   if (tileA.special === SPECIAL_TYPES.COLOR_BOMB && tileB.special === SPECIAL_TYPES.COLOR_BOMB) {
-    queue.push({ cell: targetCell, special: 'board-clear' });
+    queue.push({ cell: targetCell, special: COMBO_CLEARS.BOARD });
     const result = collectSpecialClears(initialCells, queue, cellGrid, allCells, [sourceCell]);
     return {
       ...result,
@@ -322,7 +323,7 @@ function resolveSpecialSwapClears(sourceCell, targetCell, cellGrid, allCells) {
   }
 
   // Line-clear + line-clear swap: trigger a row+column cross clear at targetCell
-  queue.push({ cell: targetCell, special: 'cross-clear' });
+  queue.push({ cell: targetCell, special: COMBO_CLEARS.CROSS });
   const result = collectSpecialClears(initialCells, queue, cellGrid, allCells, [sourceCell]);
   return {
     ...result,
@@ -402,14 +403,14 @@ async function resolveAllMatchesAndDrop(swapContext = null, session = null) {
     currentSwapContext = null;
 
     const { cellsToClear, activatedSpecials, bonusOverride } = specialResult;
-    if (activatedSpecials.some((act) => act.special === 'board-clear' || act.special === SPECIAL_TYPES.COLOR_BOMB)) {recordClearAll();}
+    if (activatedSpecials.some((act) => act.special === COMBO_CLEARS.BOARD || act.special === SPECIAL_TYPES.COLOR_BOMB)) {recordClearAll();}
     let specialBonus = 0;
     if (activatedSpecials.length > 0) {
       if (typeof bonusOverride === 'number') {
         specialBonus += bonusOverride;
         for (let i = 1; i < activatedSpecials.length; i++) {
           const chained = activatedSpecials[i];
-          if (chained.special !== 'board-clear' && chained.special !== 'cross-clear') {
+          if (chained.special !== COMBO_CLEARS.BOARD && chained.special !== COMBO_CLEARS.CROSS) {
             specialBonus += SPECIAL_BONUS[chained.special] || 0;
           }
         }
@@ -467,9 +468,9 @@ async function resolveAllMatchesAndDrop(swapContext = null, session = null) {
     }
     if (activatedSpecials.length > 0) {
       const activatedDesc = activatedSpecials
-        .map(s => (s.special === 'board-clear'
+        .map(s => (s.special === COMBO_CLEARS.BOARD
           ? 'Double clear all'
-          : s.special === 'cross-clear'
+          : s.special === COMBO_CLEARS.CROSS
             ? 'Cross line clear'
             : formatSpecialAnnouncement(s)))
         .join(', ');
@@ -508,7 +509,6 @@ async function resolveAllMatchesAndDrop(swapContext = null, session = null) {
     }
     wireUpCellEvents(
       gameBoard,
-      BOARD_SIZE,
       boardEventHandlers.onDragStart,
       boardEventHandlers.onDrop,
       boardEventHandlers.onTouchStart,
@@ -522,7 +522,6 @@ async function resolveAllMatchesAndDrop(swapContext = null, session = null) {
       if (gameState.levelComplete || isStaleSwap(session)) {return { scoreGained, matchedCounts, config };}
       reshuffleBoard(gameBoard, BOARD_SIZE, SYMBOLS, getSafeSymbol, hasPossibleMoves, () => wireUpCellEvents(
         gameBoard,
-        BOARD_SIZE,
         boardEventHandlers.onDragStart,
         boardEventHandlers.onDrop,
         boardEventHandlers.onTouchStart,
@@ -659,10 +658,18 @@ function showKeepGoingModal() {
   const modal = document.getElementById('keepGoingModal');
   if (modal) {
     modal.classList.remove('hidden');
+
+    const description = document.getElementById('keepGoingDescription');
+    if (description) {
+      description.textContent = `You've run out of moves. Keep going with +${KEEP_GOING_MOVES} moves or end the level?`;
+    }
+
     const keepGoingKeepBtn = document.getElementById('keepGoingKeepBtn');
     if (keepGoingKeepBtn) {
+      keepGoingKeepBtn.textContent = `Keep Going (+${KEEP_GOING_MOVES} moves)`;
       keepGoingKeepBtn.focus();
     }
+
     announce(
       `You have run out of moves. Choose Keep Going with +${KEEP_GOING_MOVES} moves or End the Level.`
     );
