@@ -18,10 +18,6 @@ export function resetBestScoreAtStart() {
     bestScoreAtStart = null;
 }
 
-export function getBestScoreAtStart() {
-    return bestScoreAtStart;
-}
-
 // Bring the baseline back after a reload from the saved game. Old saves
 // without the field restore to null, so rememberBestScore() falls back to
 // the current best score as before.

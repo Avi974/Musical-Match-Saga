@@ -551,18 +551,6 @@ function loadObjectives(config) {
   });
 }
 
-// Saves made before objectives lived in gameState.objectivesLeft stored them
-// as "violinLeft"-style keys on savedProgress.objectives. Convert them here.
-function restoreSavedObjectives(savedProgress) {
-  if (savedProgress.objectivesLeft) {
-    Object.assign(gameState.objectivesLeft, savedProgress.objectivesLeft);
-    return;
-  }
-  if (!savedProgress.objectives) {return;}
-  Object.entries(savedProgress.objectives).forEach(([key, count]) => {
-    gameState.objectivesLeft[key.replace(/Left$/, '')] = count;
-  });
-}
 
 /* -----------------------------------
    BOARD
@@ -583,7 +571,6 @@ function generateBoard() {
 function setupBoardEvents() {
   wireUpCellEvents(
     dom.gameBoard,
-    BOARD_SIZE,
     boardEventHandlers.onDragStart,
     boardEventHandlers.onDrop,
     boardEventHandlers.onTouchStart,
@@ -689,11 +676,6 @@ export function finishTutorialAndStart() {
   hideTutorialOverlay();
   startLevel(1, 'screen');
   focusLevelScreen();
-}
-
-export function restartGameFromBeginning() {
-  // startGame() clears any saved progress and starts fresh
-  startGame();
 }
 
 /* -----------------------------------
@@ -835,8 +817,8 @@ function continueSavedGame() {
   // Load objectives structure from config first
   loadObjectives(config);
   
-  // Then restore saved objective progress (overwrite with actual progress)
-  restoreSavedObjectives(savedProgress);
+  // Merge normalized saved objective progress over the config defaults.
+  Object.assign(gameState.objectivesLeft, savedProgress.objectivesLeft || {});
   
   // Restore board state
   restoreBoardState(boardState);
@@ -931,7 +913,6 @@ function restoreBoardState(boardState) {
   // Wire up events
   wireUpCellEvents(
     dom.gameBoard,
-    BOARD_SIZE,
     boardEventHandlers.onDragStart,
     boardEventHandlers.onDrop,
     boardEventHandlers.onTouchStart,

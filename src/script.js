@@ -19,7 +19,6 @@ import {
   restartLevel,
   nextLevel,
   goHome,
-  restartGameFromBeginning,
   handleSavedGameChangedElsewhere,
   showLeaderboard,
   hideLeaderboard,
@@ -145,7 +144,7 @@ function bindEvents() {
     startAgainBtn.addEventListener('click', () => restartGameDialog.close('restart'));
     restartGameDialog.addEventListener('close', () => {
       if (restartGameDialog.returnValue === 'restart') {
-        restartGameFromBeginning();
+        startGame();
       } else {
         dom.restartGameBtn.focus();
       }

@@ -11,8 +11,6 @@ import {
   recordKeepGoing,
   recordLevelWin,
   evaluateAchievements,
-  isAchievementUnlocked,
-  getUnlockedAchievementIds,
   resetAchievementsProgress,
   renderAchievementsScreen
 } from '../src/achievements.js';
@@ -47,19 +45,19 @@ test('storage saves and reads unlocked achievement ids separately from game prog
 test('first-move unlocks only once', () => {
   recordSwap();
   expect(evaluateAchievements()).toEqual(['first-move']);
-  expect(isAchievementUnlocked('first-move')).toBe(true);
+  expect(getUnlockedAchievements().includes('first-move')).toBe(true);
   // A small toast is shown without interrupting play.
   const toast = document.querySelector('.achievement-toast');
   expect(toast).not.toBeNull();
   expect(toast.textContent).toContain('First Move');
   expect(evaluateAchievements()).toEqual([]);
-  expect(getUnlockedAchievementIds()).toEqual(['first-move']);
+  expect(getUnlockedAchievements()).toEqual(['first-move']);
 });
 
 test('first-match unlocks only once', () => {
   recordMatchInfo({ violin: 2 });
   expect(evaluateAchievements()).toEqual(['first-match']);
-  expect(isAchievementUnlocked('first-match')).toBe(true);
+  expect(getUnlockedAchievements().includes('first-match')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -67,7 +65,7 @@ test('first-five-match unlocks only once', () => {
   recordMatchGroup(5);
   const newlyFive = evaluateAchievements();
   expect(newlyFive).toContain('first-five-match');
-  expect(isAchievementUnlocked('first-five-match')).toBe(true);
+  expect(getUnlockedAchievements().includes('first-five-match')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -75,7 +73,7 @@ test('first-five-match ignores accumulated objective totals', () => {
   recordMatchInfo({ violin: 3 });
   recordMatchInfo({ violin: 3 });
   expect(evaluateAchievements()).not.toContain('first-five-match');
-  expect(isAchievementUnlocked('first-five-match')).toBe(false);
+  expect(getUnlockedAchievements().includes('first-five-match')).toBe(false);
 });
 
 test('a failed save does not repeat the unlock toast on every evaluation', () => {
@@ -89,7 +87,7 @@ test('a failed save does not repeat the unlock toast on every evaluation', () =>
     expect(document.querySelector('.achievement-toast')).toBeNull();
     expect(evaluateAchievements()).toEqual([]);
     expect(document.querySelector('.achievement-toast')).toBeNull();
-    expect(getUnlockedAchievementIds()).toEqual([]);
+    expect(getUnlockedAchievements()).toEqual([]);
   } finally {
     setItem.mockRestore();
   }
@@ -98,14 +96,14 @@ test('a failed save does not repeat the unlock toast on every evaluation', () =>
 test('four-step-chain unlocks only once', () => {
   recordChain(4);
   expect(evaluateAchievements()).toEqual(['four-step-chain']);
-  expect(isAchievementUnlocked('four-step-chain')).toBe(true);
+  expect(getUnlockedAchievements().includes('four-step-chain')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
 test('first-keep-going unlocks only once', () => {
   recordKeepGoing();
   expect(evaluateAchievements()).toEqual(['first-keep-going']);
-  expect(isAchievementUnlocked('first-keep-going')).toBe(true);
+  expect(getUnlockedAchievements().includes('first-keep-going')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -113,7 +111,7 @@ test('win-a-level unlocks only once', () => {
   recordLevelWin(1, 10);
   const newlyWin = evaluateAchievements();
   expect(newlyWin).toContain('win-a-level');
-  expect(isAchievementUnlocked('win-a-level')).toBe(true);
+  expect(getUnlockedAchievements().includes('win-a-level')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -121,7 +119,7 @@ test('finish-with-5-moves unlocks only once', () => {
   recordLevelWin(1, 5);
   const newly = evaluateAchievements();
   expect(newly).toContain('finish-with-5-moves');
-  expect(isAchievementUnlocked('finish-with-5-moves')).toBe(true);
+  expect(getUnlockedAchievements().includes('finish-with-5-moves')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -129,14 +127,14 @@ test('complete-all-levels unlocks only once', () => {
   recordLevelWin(LEVELS.length, 3);
   const newlyAll = evaluateAchievements();
   expect(newlyAll).toContain('complete-all-levels');
-  expect(isAchievementUnlocked('complete-all-levels')).toBe(true);
+  expect(getUnlockedAchievements().includes('complete-all-levels')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
 test('clear-all unlocks only once', () => {
   recordClearAll();
   expect(evaluateAchievements()).toEqual(['clear-all']);
-  expect(isAchievementUnlocked('clear-all')).toBe(true);
+  expect(getUnlockedAchievements().includes('clear-all')).toBe(true);
   expect(evaluateAchievements()).toEqual([]);
 });
 
@@ -160,7 +158,7 @@ test('achievements screen shows locked and unlocked badges with descriptions', (
     const achievement = ACHIEVEMENTS.find((a) => a.id === id);
     expect(item.textContent).toContain(achievement.name);
     expect(item.textContent).toContain(achievement.description);
-    if (isAchievementUnlocked(id)) {
+    if (getUnlockedAchievements().includes(id)) {
       expect(item.classList.contains('achievement-unlocked')).toBe(true);
     } else {
       expect(item.classList.contains('achievement-locked')).toBe(true);

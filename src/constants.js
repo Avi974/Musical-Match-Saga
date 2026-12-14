@@ -41,6 +41,11 @@ export const SPECIAL_TYPES = {
   COLOR_BOMB: 'color-bomb'
 };
 
+export const COMBO_CLEARS = {
+  BOARD: 'board-clear',
+  CROSS: 'cross-clear'
+};
+
 export const SPECIAL_TO_CLASS = {
   [SPECIAL_TYPES.ROW_CLEAR]: 'cell-special-row-clear',
   [SPECIAL_TYPES.COL_CLEAR]: 'cell-special-col-clear',
