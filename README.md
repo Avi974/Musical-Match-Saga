@@ -214,7 +214,7 @@ The coverage report is written to `coverage/lcov-report/index.html`. Open it in 
 
 The coverage report counts every file in `src/` (see `collectCoverageFrom` in `jest.config.js`), including files no test imports directly, so a new untested file shows up at 0% instead of being left out. Coverage figures change as tests are added, so rather than quoting an overall figure here, the project aims for at least 90% coverage in every file ([#323](https://github.com/hannahro15/Musical-Match-Saga/issues/323)); run `npm run test:coverage` to see the current numbers. `src/script.js`, the entry point, has its own tests in `__tests__/script.test.js`.
 
-The tests also run automatically on every pull request, and before every deploy.
+There's no automatic test run, so please run npm test and npm run lint before you open a pull request.
 
 ---
 
