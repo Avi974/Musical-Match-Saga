@@ -1,9 +1,9 @@
 // gameController.flow.test.js - Covers the game-flow/state-transition logic
 // in gameController.js (startGame, continueGame, startLevel, restartLevel,
 // nextLevel, autoSaveProgress) that gameController.test.js does not exercise.
-// Dependency modules are mocked so gameController's own branching is what's
-// under test, while dom.* elements are real jsdom nodes so classList/
-// textContent assertions reflect actual behavior.
+// Most dependencies are mocked so gameController's own branching is what's
+// under test. The timeout tests use the real countdown and loss handler,
+// with jsdom nodes for the dialogs.
 
 // Defined inline (not hoisted out) so the mock factory is self-contained -
 // referencing an outer "mock"-prefixed const here resolves to undefined
@@ -30,6 +30,7 @@ jest.mock('../src/storage.js', () => ({
   saveLevelStart: jest.fn(() => true),
   saveTimerMode: jest.fn(() => true),
   getLeaderboard: jest.fn(() => []),
+  getUnlockedAchievements: jest.fn(() => []),
   canSave: jest.fn(() => true),
   hasTutorialCompleted: jest.fn(() => true),
   markTutorialCompleted: jest.fn(),
@@ -266,28 +267,6 @@ describe('gameController flow', () => {
     expect(dom.timerDisplay.classList.contains('hidden')).toBe(false);
   });
 
-  test('startLevel with No timer hides the timer and never starts it', () => {
-    gameState.timerMode = 'off';
-    startLevel(1);
-    expect(gameState.timer).toBe(0);
-    expect(gameState.timerActive).toBe(true); // the player can still move
-    expect(timerMock.startTimer).not.toHaveBeenCalled();
-    expect(dom.timerDisplay.classList.contains('hidden')).toBe(true);
-    expect(levelOutcomesMock.handleLevelLose).not.toHaveBeenCalled();
-  });
-
-  test('continueGame with No timer does not start the timer', () => {
-    gameState.timerMode = 'off';
-    storageMock.loadGameProgress.mockReturnValueOnce({
-      level: 1, lives: 3, score: 0, totalScore: 0, movesLeft: 8, timer: 20,
-      objectivesLeft: { alpha: 2 }, boardState: [],
-    });
-    continueGame();
-    expect(timerMock.startTimer).not.toHaveBeenCalled();
-    expect(gameState.timerActive).toBe(true);
-    expect(dom.timerDisplay.classList.contains('hidden')).toBe(true);
-  });
-
   test('continueGame gives a level saved with no timer its full time once the timer is back on', () => {
     gameState.timerMode = 'normal';
     storageMock.loadGameProgress.mockReturnValueOnce({
@@ -462,6 +441,111 @@ describe('gameController flow', () => {
     timer: 20,
     objectivesLeft: { beta: 1 },
     boardState: validBoard(),
+  });
+
+  describe('level timeout', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      const { startTimer, stopTimer } = jest.requireActual('../src/timer.js');
+      timerMock.startTimer.mockImplementation(startTimer);
+      timerMock.stopTimer.mockImplementation(stopTimer);
+      levelOutcomesMock.handleLevelLose.mockImplementation(
+        jest.requireActual('../src/levelOutcomes.js').handleLevelLose
+      );
+
+      dom.restartLevelModal.id = 'restartLevelModal';
+      dom.restartLevelModal.classList.add('modal');
+      dom.otherTabModal.classList.add('modal');
+      document.body.append(dom.restartLevelModal, dom.otherTabModal);
+    });
+
+    afterEach(() => {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+      timerMock.startTimer.mockReset();
+      timerMock.stopTimer.mockReset();
+      levelOutcomesMock.handleLevelLose.mockReset();
+      dom.restartLevelModal.remove();
+      dom.otherTabModal.remove();
+    });
+
+    function continueFromSave() {
+      const savedProgress = goodSave();
+      storageMock.loadGameProgress.mockReturnValueOnce(savedProgress);
+      continueGame();
+      expect(gameState.level).toBe(savedProgress.level);
+      return savedProgress;
+    }
+
+    function openOtherTabWarning() {
+      storageMock.loadGameProgress.mockReturnValueOnce(goodSave());
+      handleSavedGameChangedElsewhere();
+      expect(dom.otherTabModal.classList.contains('hidden')).toBe(false);
+      expect(dom.otherTabUseThisBtn.textContent).toBe('Keep this game');
+    }
+
+    function expectTimeout(secondsLeft, livesBeforeTimeout) {
+      expect(gameState.timer).toBe(secondsLeft);
+      jest.advanceTimersByTime((secondsLeft - 1) * 1000);
+      expect(gameState.timer).toBe(1);
+      expect(gameState.lives).toBe(livesBeforeTimeout);
+      expect(dom.restartLevelModal.classList.contains('hidden')).toBe(true);
+
+      jest.advanceTimersByTime(1000);
+      expect(gameState.timer).toBe(0);
+      expect(gameState.lives).toBe(livesBeforeTimeout - 1);
+      expect(dom.restartLevelModal.classList.contains('hidden')).toBe(false);
+    }
+
+    test('loses a life and opens Level Failed when a new level runs out of time', () => {
+      startLevel(1);
+      expectTimeout(mockLevels[0].timer, INITIAL_LIVES);
+    });
+
+    test('loses a life and opens Level Failed when a continued game runs out of time', () => {
+      const savedProgress = continueFromSave();
+      expectTimeout(savedProgress.timer, savedProgress.lives);
+    });
+
+    test('loses a life and opens Level Failed when time runs out after Keep this game', () => {
+      startGame();
+      jest.advanceTimersByTime(1000);
+      const secondsLeft = mockLevels[0].timer - 1;
+      expect(gameState.timer).toBe(secondsLeft);
+
+      openOtherTabWarning();
+      jest.advanceTimersByTime(secondsLeft * 1000);
+      expect(gameState.timer).toBe(secondsLeft);
+      expect(gameState.lives).toBe(INITIAL_LIVES);
+      expect(dom.restartLevelModal.classList.contains('hidden')).toBe(true);
+
+      useThisTab();
+      expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
+      expectTimeout(secondsLeft, INITIAL_LIVES);
+    });
+
+    test.each([
+      ['starting a level', () => startLevel(1), INITIAL_LIVES],
+      ['continuing a saved game', continueFromSave, goodSave().lives],
+      ['choosing Keep this game', () => {
+        startGame();
+        openOtherTabWarning();
+        useThisTab();
+        expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
+      }, INITIAL_LIVES],
+    ])('with No timer, %s does not start a countdown', (_scenario, enterLevel, lives) => {
+      setTimerMode('off');
+      enterLevel();
+      jest.advanceTimersByTime(mockLevels[1].timer * 1000);
+
+      expect(timerMock.startTimer).not.toHaveBeenCalled();
+      expect(gameState.timerInterval).toBeNull();
+      expect(gameState.timer).toBe(0);
+      expect(gameState.timerActive).toBe(true); // the player can still move
+      expect(dom.timerDisplay.classList.contains('hidden')).toBe(true);
+      expect(gameState.lives).toBe(lives);
+      expect(dom.restartLevelModal.classList.contains('hidden')).toBe(true);
+    });
   });
 
   test.each(Object.keys(TIMER_MODES))('continueGame reopens the Keep Going dialog for a zero-move save in timer mode %s', timerMode => {
@@ -960,16 +1044,6 @@ describe('gameController flow', () => {
       // The Home window is still open: the countdown must not run yet.
       expect(timerMock.startTimer).not.toHaveBeenCalled();
       expect(dom.otherTabModal.classList.contains('hidden')).toBe(true);
-    });
-
-    test('with the timer set to off, nothing starts a countdown', () => {
-      dom.gameBoardContainer.classList.remove('hidden');
-      gameState.timerMode = 'off';
-      gameState.timerActive = true; // 'off' keeps timerActive true so moves stay allowed
-      handleSavedGameChangedElsewhere();
-      useThisTab();
-      expect(timerMock.startTimer).not.toHaveBeenCalled();
-      expect(gameState.timerActive).toBe(true);
     });
 
     test('Go home keeps the other tab save and shows the menu', () => {
