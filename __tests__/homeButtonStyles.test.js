@@ -52,4 +52,9 @@ describe('home screen button styles (#325)', () => {
   test('buttons keep a visible focus outline from the global focus rule', () => {
     expect(baseCss).toMatch(/button:focus-visible[\s\S]*outline:\s*3px solid var\(--color-primary\)/);
   });
+
+  test('achievements button icon has the same size as other menu icons', () => {
+    const icons = ruleBody('#playBtn .menu-icon,\n#howToPlayBtn .menu-icon,\n#leaderboardBtn .menu-icon,\n#restartGameBtn .menu-icon,\n#achievementsBtn .menu-icon {');
+    expect(icons).toMatch(/font-size:\s*1\.3em/);
+  });
 });
