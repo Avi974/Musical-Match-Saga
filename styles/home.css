@@ -273,10 +273,12 @@ h1 {
 #playBtn .menu-icon,
 #howToPlayBtn .menu-icon,
 #leaderboardBtn .menu-icon,
-#restartGameBtn .menu-icon {
+#restartGameBtn .menu-icon,
+#achievementsBtn .menu-icon {
   font-size: 1.3em;
 }
  
+
 #continueBtn .continue-icon {
   font-size: 1.4em;
 }
@@ -632,28 +634,78 @@ h1 {
     margin: 8px auto;
   }
  
+/* Consistent desktop button sizing */
   #playBtn,
   #howToPlayBtn,
   #leaderboardBtn,
   #continueBtn,
-  #restartGameBtn,
-  #achievementsBtn {
-    max-width: 360px;
+  #achievementsBtn,
+  #zenBtn {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     font-size: 1.1rem;
-    padding: 18px 40px;
+    padding: 18px 16px;
     border-radius: 16px;
+    box-sizing: border-box;
   }
- 
+
+  /* Desktop menu layout */
+  .menu {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "primary primary"
+      "zen zen"
+      "how how"
+      "achievements leaderboard"
+      "restart restart";
+    align-items: stretch;
+    gap: 16px;
+    width: 100%;
+    margin-top: 8px;
+  }
+
+  /* Play and Continue share the same full-width position */
   #playBtn,
   #continueBtn {
-    font-size: 1.3rem;
-    padding: 22px 48px;
-    border-radius: 18px;
+    grid-area: primary;
   }
- 
-  .menu {
-    gap: 16px;
-    margin-top: 8px;
+
+  #zenBtn {
+    grid-area: zen;
+  }
+
+  #howToPlayBtn {
+    grid-area: how;
+  }
+
+  #achievementsBtn {
+    grid-area: achievements;
+  }
+
+  #leaderboardBtn {
+    grid-area: leaderboard;
+  }
+
+  /* Continue content */
+  #continueBtn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* Restart button: compact with a subtle border */
+  #restartGameBtn {
+    grid-area: restart;
+    width: fit-content;
+    max-width: 100%;
+    justify-self: center;
+    padding: 12px 24px;
+    font-size: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 12px;
+    box-sizing: border-box;
   }
  
   .home-bottom {
