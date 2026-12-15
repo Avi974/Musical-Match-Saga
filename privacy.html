@@ -14,7 +14,7 @@
 <body>
   <header>
     <h1>Privacy Policy</h1>
-    <p>Last updated: 13 December 2026</p>
+    <p>Last updated: 15 December 2026</p>
   </header>
 
   <section>
@@ -24,13 +24,13 @@
 
 
 <h2>What is stored in your browser</h2>
-<p>The game saves data under up to four <code>localStorage</code> keys for this site:</p>
+<p>The game saves data under up to six <code>localStorage</code> keys for this site:</p>
 <ul>
   <li>
     <code>musicalMatchSaga</code> stores your saved game progress, including:
     <ul>
       <li>Your high score and the highest level you have reached.</li>
-      <li>Your saved level, including its lives, score, total score, moves left, timer, board layout, objective counters and timestamp.</li>
+      <li>Your saved level, including its lives, score, total score, moves left, timer, board layout, objective counters, timestamp, whether you've used Keep Going on this level, your best score from when this game started, and a version number so older saves can still be loaded.</li>
     </ul>
   </li>
   <li>
@@ -41,6 +41,12 @@
   </li>
   <li>
     <code>musicalMatchSaga.leaderboard</code> stores your best finished games for the local leaderboard (up to 10): each game's total score, the level reached, the date the game finished, and the timer setting used. It is kept separate from your saved game, so starting a new game does not remove it.
+  </li>
+  <li>
+    <code>musicalMatchSaga.achievements</code> stores which achievements you've unlocked.
+  </li>
+  <li>
+    <code>musicalMatchSaga.tutorialCompleted</code> remembers that you've seen the tutorial, so it isn't shown again.
   </li>
 </ul>
 <p>The game automatically uses your primary save, timer setting and leaderboard when you come back; it does not restore from <code>musicalMatchSaga.backup</code> automatically. The data the game generates contains no name, email address or other account details. The game's code does not send any of this saved data to any server.</p>
@@ -57,7 +63,7 @@
 
   <h2>Your choices</h2>
   <ul>
-    <li>You can remove your saved progress at any time by clearing this site's data in your browser's settings. Your high score, highest level, any saved level and your leaderboard will be lost.</li>
+    <li>You can remove your saved progress at any time by clearing this site's data in your browser's settings. Your high score, highest level, any saved level, your achievements and your leaderboard will be lost.</li>
     <li>Data in <code>localStorage</code> stays on the device and browser you used, and is not shared between devices.</li>
   </ul>
 
