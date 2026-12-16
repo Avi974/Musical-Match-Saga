@@ -1,4 +1,4 @@
-import { showMenu } from '../src/gameController.js';
+import { showMenu, showGameUI } from '../src/gameController.js';
 import * as dom from '../src/domElements.js';
 import * as storage from '../src/storage.js';
 
@@ -129,6 +129,20 @@ describe('gameController', () => {
   test('removes game-active class from container', () => {
     showMenu();
     expect(dom.container.classList.remove).toHaveBeenCalledWith('game-active');
+  });
+
+  test('adds home-active class to container', () => {
+    showMenu();
+    expect(dom.container.classList.add).toHaveBeenCalledWith('home-active');
+  });
+
+  test('showGameUI swaps home-active for game-active on container', () => {
+    dom.gameBoardContainer = {
+      classList: { add: jest.fn(), remove: jest.fn(), contains: jest.fn(() => false) },
+    };
+    showGameUI();
+    expect(dom.container.classList.add).toHaveBeenCalledWith('game-active');
+    expect(dom.container.classList.remove).toHaveBeenCalledWith('home-active');
   });
 
   test('sets highScoreDisplay textContent', () => {
