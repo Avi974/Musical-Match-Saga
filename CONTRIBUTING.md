@@ -41,7 +41,7 @@ The game is plain HTML, CSS and JavaScript, so there's no build step. You'll nee
    git switch main
    git pull
    ```
-2. Create a branch from `main`:
+2. Create a new branch from your up-to-date `main` for every issue. Don't reuse a branch from an earlier pull request, even if it was merged:
    ```bash
    git switch -c short-description-of-change
    ```
@@ -56,6 +56,15 @@ The game is plain HTML, CSS and JavaScript, so there's no build step. You'll nee
    npm run lint
    ```
 9. Open a pull request and write `Closes #<issue number>` in the description. If your change affects how the game looks, add a screenshot.
+10. While your pull request is open, `main` may move on. If GitHub says your branch is out of date or has conflicts, sync your fork again (step 1), then merge `main` into your branch and push:
+    ```bash
+    git switch main
+    git pull
+    git switch your-branch
+    git merge main
+    git push
+    ```
+    If `git merge` reports conflicts, open the files it lists, keep the right parts of both versions, then `git add` them and run `git commit` before you push. When GitHub shows an **Update branch** button on the pull request, it does the same merge for you (as long as there are no conflicts).
 
 The game is already deployed at [hannahro15.github.io/Musical-Match-Saga](https://hannahro15.github.io/Musical-Match-Saga/), so you don't need to deploy anything. Your changes go live automatically once I've merged them.
 
@@ -72,6 +81,8 @@ If you find a new problem along the way, you're welcome to open a new issue for 
 ## Getting credited
 
 Everyone whose pull request is merged is added to [CONTRIBUTORS.md](CONTRIBUTORS.md) by the maintainer. Names are added in batches from the merged pull requests, rather than each contributor editing the file in their own pull request, to avoid merge conflicts when several pull requests are open at once.
+
+If your pull request was merged more than two weeks ago and you're still not on the list, comment on your pull request and I'll add you. Please don't edit `CONTRIBUTORS.md` yourself.
 
 If you've helped in another way, such as testing on a device, checking with a screen reader or reporting a bug, mention it on the issue or pull request where you contributed and I can add you too.
 
