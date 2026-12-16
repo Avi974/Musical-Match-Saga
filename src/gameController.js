@@ -183,6 +183,7 @@ export function showMenu({ moveFocus = true } = {}) {
   if (gameState.isTransitioning) {gameState.timerActive = false;}
   cancelLevelTransition();
   dom.container?.classList.remove('game-active');
+  dom.container?.classList.add('home-active');
   dom.heading?.classList.remove('sr-only');
   showMenuPage(
     dom.heading,
@@ -273,6 +274,7 @@ export function showMenu({ moveFocus = true } = {}) {
 
 export function showGameUI() {
   dom.container?.classList.add('game-active');
+    dom.container?.classList.remove('home-active');
   dom.heading?.classList.add('sr-only');
   hideElement(dom.subtitle);
   hideElement(dom.menu);
